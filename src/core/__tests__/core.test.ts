@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  EDGE_TEST_CASES,
   ExpressionError,
   ExpressionTree,
   Lexer,
+  PROJECT_TEST_CASES,
   Stack,
+  TreeNode,
   createHistoryRecord,
   evaluateNotations,
   evaluatePostorder,
+  evaluatePostorderNodes,
   formatHistoryTxt,
   formatInfo,
-  type TreeNode,
 } from '../index';
 
 const seq = (nodes: TreeNode[]) => nodes.map((n) => formatInfo(n.info)).join(' ');
@@ -30,14 +33,17 @@ function expectError(fn: () => unknown, code: string) {
 }
 
 describe('Stack (LIFO)', () => {
-  it('push / pop / peek / isEmpty respetan LIFO', () => {
+  it('push / pop / peek / top / isEmpty respetan LIFO', () => {
     const s = new Stack<number>();
     expect(s.isEmpty()).toBe(true);
     expect(s.peek()).toBeNull();
+    expect(s.top()).toBeNull();
     s.push(1);
     s.push(2);
     s.push(3);
+    expect(s.isEmpty()).toBe(false);
     expect(s.top()).toBe(3);
+    expect(s.peek()).toBe(3);
     expect(s.toArray()).toEqual([1, 2, 3]);
     expect(s.pop()).toBe(3);
     expect(s.pop()).toBe(2);
@@ -51,190 +57,207 @@ describe('Stack (LIFO)', () => {
   });
 });
 
-describe('Lexer', () => {
-  it('reconoce números de varios dígitos y decimales', () => {
-    const tokens = new Lexer(' 124 + 3.75*.5 ').tokenize();
-    expect(tokens.map((t) => t.lexeme)).toEqual(['124', '+', '3.75', '*', '.5']);
+describe('Análisis léxico básico (Lexer)', () => {
+  it('clasifica cada operador de forma diferenciada (ejemplo oficial 12+3^2)', () => {
+    const tokens = new Lexer('12+3^2').tokenize();
+    expect(tokens.map((t) => [t.lexeme, t.tokenName])).toEqual([
+      ['12', 'NÚMERO'],
+      ['+', 'SUMA'],
+      ['3', 'NÚMERO'],
+      ['^', 'POTENCIA'],
+      ['2', 'NÚMERO'],
+    ]);
   });
 
-  it('rechaza caracteres fuera del alfabeto', () => {
+  it('reconoce todos los símbolos obligatorios y distingue cada token', () => {
+    const tokens = new Lexer(' (124 + 3.75 - 2) * 8 / 4 ^ 2 % 5 ').tokenize();
+    expect(tokens.map((t) => t.tokenName)).toEqual([
+      'PARÉNTESIS_APERTURA',
+      'NÚMERO',
+      'SUMA',
+      'NÚMERO',
+      'RESTA',
+      'NÚMERO',
+      'PARÉNTESIS_CIERRE',
+      'MULTIPLICACIÓN',
+      'NÚMERO',
+      'DIVISIÓN',
+      'NÚMERO',
+      'POTENCIA',
+      'NÚMERO',
+      'MÓDULO',
+      'NÚMERO',
+    ]);
+  });
+
+  it('detiene el procesamiento con error léxico ante símbolos no reconocidos (CP10: 5 @ 3)', () => {
+    expectError(() => new Lexer('5 @ 3').tokenize(), 'INVALID_CHARACTER');
     expectError(() => new Lexer('5 + a').tokenize(), 'INVALID_CHARACTER');
-    expectError(() => new Lexer('2^3').tokenize(), 'INVALID_CHARACTER');
+
+    const analysis = ExpressionTree.analyze('5 @ 3');
+    expect(analysis.tree).toBeNull();
+    expect(analysis.tokens).toEqual([]);
+    expect(analysis.error?.code).toBe('INVALID_CHARACTER');
+    expect(analysis.error?.phase).toBe('LEXICAL');
+    expect(analysis.validation.lexical.status).toBe('error');
+    expect(analysis.validation.syntax.status).toBe('skipped');
   });
 
-  it('rechaza números mal formados y entrada vacía', () => {
+  it('rechaza números mal formados', () => {
     expectError(() => new Lexer('1.2.3').tokenize(), 'INVALID_NUMBER');
-    expectError(() => new Lexer('   ').tokenize(), 'EMPTY_INPUT');
+    expectError(() => new Lexer('5.').tokenize(), 'INVALID_NUMBER');
+    expectError(() => new Lexer('.').tokenize(), 'INVALID_NUMBER');
   });
 });
 
-describe('Casos de prueba críticos de la rúbrica', () => {
-  it('1) 5+3 = 8', () => {
-    const tree = ExpressionTree.fromExpression('5+3');
-    expect(seq(tree.preorden())).toBe('+ 5 3');
-    expect(seq(tree.inorden())).toBe('5 + 3');
-    expect(seq(tree.posorden())).toBe('5 3 +');
-    expect(evaluatePostorder(tree).result).toBe(8);
+describe('Casos de prueba obligatorios oficiales (CP01–CP14)', () => {
+  it('verifica los 14 casos oficiales de la sección 8 del documento FP34', () => {
+    expect(PROJECT_TEST_CASES).toHaveLength(14);
+    for (const tc of PROJECT_TEST_CASES) {
+      const analysis = ExpressionTree.analyze(tc.expr);
+      if (tc.expectedResult !== undefined) {
+        expect(analysis.error, `${tc.id} (${tc.expr}) no debía fallar`).toBeNull();
+        expect(analysis.tree).not.toBeNull();
+        const trace = evaluatePostorder(analysis.tree!);
+        expect(trace.error, `${tc.id} (${tc.expr}) error de evaluación`).toBeNull();
+        expect(trace.result, `${tc.id} (${tc.expr})`).toBeCloseTo(tc.expectedResult, 10);
+      } else if (tc.expectedError !== undefined) {
+        if (analysis.error) {
+          expect(analysis.error.code, `${tc.id} (${tc.expr})`).toBe(tc.expectedError);
+        } else {
+          const trace = evaluatePostorder(analysis.tree!);
+          expect(trace.result, `${tc.id} (${tc.expr})`).toBeNull();
+          expect(trace.error?.code, `${tc.id} (${tc.expr})`).toBe(tc.expectedError);
+        }
+      }
+    }
   });
 
-  it('2) (5+3)*2 = 16', () => {
-    const tree = ExpressionTree.fromExpression('(5+3)*2');
-    expect(seq(tree.preorden())).toBe('* + 5 3 2');
-    expect(seq(tree.posorden())).toBe('5 3 + 2 *');
+  it('CP08: 2 ^ 3 ^ 2 = 512 (potencia derecha a izquierda)', () => {
+    const tree = ExpressionTree.fromExpression('2 ^ 3 ^ 2');
+    expect(tree.inordenParentizado()).toBe('(2 ^ (3 ^ 2))');
+    expect(tree.inordenConAgrupacion()).toBe('2 ^ 3 ^ 2');
+    expect(seq(tree.preorden())).toBe('^ 2 ^ 3 2');
+    expect(seq(tree.posorden())).toBe('2 3 2 ^ ^');
+    expect(evaluatePostorder(tree).result).toBe(512);
+    expect(evaluate('(2 ^ 3) ^ 2').result).toBe(64);
+    expect(ExpressionTree.fromExpression('(2 ^ 3) ^ 2').inordenConAgrupacion()).toBe('(2 ^ 3) ^ 2');
+  });
+
+  it('CP09 / Ejemplo sección 6: (5 + 3) ^ 2 % 10 = 4 con recorridos y traza exactos', () => {
+    const tree = ExpressionTree.fromExpression('(5 + 3) ^ 2 % 10');
+    expect(tree.inordenConAgrupacion()).toBe('(5 + 3) ^ 2 % 10');
+    expect(seq(tree.preorden())).toBe('% ^ + 5 3 2 10');
+    expect(seq(tree.posorden())).toBe('5 3 + 2 ^ 10 %');
+
     const trace = evaluatePostorder(tree);
-    expect(trace.result).toBe(16);
-    const mult = trace.steps.find((s) => s.operator === '*');
-    expect(mult?.log).toBe('POP(2), POP(8) → 8 * 2 = 16 → PUSH(16)');
+    expect(trace.result).toBe(4);
+    const powStep = trace.steps.find((s) => s.operator === '^');
+    expect(powStep).toMatchObject({ derecho: 2, izquierdo: 8, result: 64 });
+    const modStep = trace.steps.find((s) => s.operator === '%');
+    expect(modStep).toMatchObject({ derecho: 10, izquierdo: 64, result: 4 });
+    expect(modStep?.log).toBe('POP(10), POP(64) → 64 % 10 = 4 → PUSH(4)');
   });
 
-  it('3) 7+3*2 = 13 (precedencia)', () => {
-    const tree = ExpressionTree.fromExpression('7+3*2');
-    expect(seq(tree.preorden())).toBe('+ 7 * 3 2');
-    expect(seq(tree.posorden())).toBe('7 3 2 * +');
-    expect(evaluatePostorder(tree).result).toBe(13);
-  });
-
-  it('4) ((8+2)*3)-(12/4) = 27 (árbol profundo)', () => {
-    const tree = ExpressionTree.fromExpression('((8+2)*3)-(12/4)');
-    expect(seq(tree.preorden())).toBe('- * + 8 2 3 / 12 4');
-    expect(seq(tree.inorden())).toBe('8 + 2 * 3 - 12 / 4');
-    expect(seq(tree.posorden())).toBe('8 2 + 3 * 12 4 / -');
-    expect(tree.altura()).toBe(4);
-    expect(evaluatePostorder(tree).result).toBe(27);
-  });
-
-  it('5) (18-6)/(2+1) = 4 (orden riguroso de POPs)', () => {
-    const trace = evaluate('(18-6)/(2+1)');
+  it('orden riguroso de POPs (1er POP = derecho, 2do POP = izquierdo)', () => {
+    const trace = evaluate('(18 - 6) / (2 + 1)');
     expect(trace.result).toBe(4);
     const resta = trace.steps.find((s) => s.operator === '-');
     expect(resta).toMatchObject({ derecho: 6, izquierdo: 18, result: 12 });
     const div = trace.steps.find((s) => s.operator === '/');
     expect(div).toMatchObject({ derecho: 3, izquierdo: 12, result: 4 });
-    expect(div?.log).toBe('POP(3), POP(12) → 12 / 3 = 4 → PUSH(4)');
   });
 
-  it('6) 9/(3-3) → división entre cero controlada', () => {
-    const trace = evaluate('9/(3-3)');
-    expect(trace.result).toBeNull();
-    expect(trace.error?.code).toBe('DIVISION_BY_ZERO');
-    const last = trace.steps[trace.steps.length - 1];
-    expect(last?.kind).toBe('ERROR');
-    expect(last).toMatchObject({ izquierdo: 9, derecho: 0 });
+  it('precedencia y asociatividad en ejemplos de la sección 3', () => {
+    expect(evaluate('2 + 3 ^ 2').result).toBe(11);
+    expect(evaluate('(2 + 3) ^ 2').result).toBe(25);
+    expect(evaluate('2 ^ 3 ^ 2').result).toBe(512);
+    expect(evaluate('16 / 4 % 3 * 2').result).toBe(2);
+    expect(evaluate('8 - 2 - 1').result).toBe(5);
   });
 
-  it('7) (5+3 → paréntesis no balanceados', () => {
-    expectError(() => ExpressionTree.fromExpression('(5+3'), 'UNBALANCED_PARENTHESES');
-    expectError(() => ExpressionTree.fromExpression('5+3)'), 'UNBALANCED_PARENTHESES');
-  });
-});
+  it('CP13 y CP14: división y módulo entre cero controlados', () => {
+    const divZero = evaluate('10 / 0');
+    expect(divZero.result).toBeNull();
+    expect(divZero.error?.code).toBe('DIVISION_BY_ZERO');
+    expect(divZero.error?.phase).toBe('EVALUATION');
+    expect(divZero.steps.at(-1)?.kind).toBe('ERROR');
 
-describe('Números negativos (signo unario)', () => {
-  it('evalúa negativos al inicio, tras un operador y tras un paréntesis', () => {
-    expect(evaluate('-5+3').result).toBe(-2);
-    expect(evaluate('8-(-2)').result).toBe(10);
-    expect(evaluate('8--2').result).toBe(10);
-    expect(evaluate('2*-3').result).toBe(-6);
-    expect(evaluate('-3-2').result).toBe(-5);
-    expect(evaluate('(-4)/(-2)').result).toBe(2);
-    expect(evaluate('--3').result).toBe(3);
-    expect(evaluate('+5').result).toBe(5);
-    expect(evaluate('-2.5*2').result).toBe(-5);
-  });
-
-  it('un número negativo es una hoja (el árbol sigue siendo binario)', () => {
-    const tree = ExpressionTree.fromExpression('8-(-2)');
-    expect(seq(tree.posorden())).toBe('8 -2 -');
-    expect(tree.size()).toBe(3);
-    expect(tree.inordenParentizado()).toBe('(8 - (-2))');
-  });
-
-  it('−(subexpresión) se representa como (−1) × subexpresión', () => {
-    const tree = ExpressionTree.fromExpression('-(4+2)*3');
-    expect(seq(tree.posorden())).toBe('-1 4 2 + * 3 *');
-    expect(tree.root.izq?.synthetic).toBe(true);
-    expect(tree.root.izq?.izq?.synthetic).toBe(true);
-    expect(evaluatePostorder(tree).result).toBe(-18);
-  });
-
-  it('el signo respeta la regla de los POP (derecho primero)', () => {
-    const trace = evaluate('-6/3');
-    const div = trace.steps.find((s) => s.operator === '/');
-    expect(div).toMatchObject({ derecho: 3, izquierdo: -6, result: -2 });
-  });
-
-  it('signos sin operando o mal ubicados siguen siendo errores', () => {
-    expectError(() => ExpressionTree.fromExpression('-'), 'MISSING_OPERAND');
-    expectError(() => ExpressionTree.fromExpression('5*'), 'MISSING_OPERAND');
-    expectError(() => ExpressionTree.fromExpression('5*/2'), 'MISSING_OPERAND');
-    expectError(() => ExpressionTree.fromExpression('-()'), 'EMPTY_PARENTHESES');
-  });
-
-  it('dividir entre cero negativo también se intercepta', () => {
-    expect(evaluate('9/-0').error?.code).toBe('DIVISION_BY_ZERO');
+    const modZero = evaluate('10 % 0');
+    expect(modZero.result).toBeNull();
+    expect(modZero.error?.code).toBe('MODULO_BY_ZERO');
+    expect(modZero.error?.phase).toBe('EVALUATION');
+    expect(modZero.steps.at(-1)?.kind).toBe('ERROR');
   });
 });
 
-describe('Validaciones adicionales', () => {
-  it('asociatividad izquierda en resta y división', () => {
-    expect(evaluate('8-2-1').result).toBe(5);
-    expect(evaluate('16/4/2').result).toBe(2);
+describe('Casos borde sintácticos y de evaluación', () => {
+  it('verifica el catálogo de casos borde (vacío, (), operandos consecutivos, mult. implícita, 5 +)', () => {
+    for (const tc of EDGE_TEST_CASES) {
+      const analysis = ExpressionTree.analyze(tc.expr);
+      expect(analysis.tree, `${tc.id} (${tc.expr})`).toBeNull();
+      expect(analysis.error?.code, `${tc.id} (${tc.expr})`).toBe(tc.expectedError);
+    }
   });
 
-  it('decimales sin ruido de punto flotante en el registro', () => {
-    const trace = evaluate('0.1+0.2');
-    expect(trace.steps.at(-1)?.log).toContain('0.3');
-  });
-
-  it('el Modo Tutor narra el orden de los POP (derecho primero)', () => {
-    const trace = evaluate('5+3');
-    const suma = trace.steps.find((s) => s.operator === '+');
-    expect(suma?.narration).toContain('Visitando operador (+). POP Derecho (3), POP Izquierdo (5).');
-    expect(suma?.narration).toContain('PUSH(8)');
-  });
-
-  it('detecta operandos faltantes, paréntesis vacíos y operadores contiguos', () => {
-    expectError(() => ExpressionTree.fromExpression('5+'), 'MISSING_OPERAND');
-    expectError(() => ExpressionTree.fromExpression('*5'), 'MISSING_OPERAND');
-    expectError(() => ExpressionTree.fromExpression('5+*3'), 'MISSING_OPERAND');
+  it('detecta paréntesis mal ubicados, vacíos y sin cerrar', () => {
+    expectError(() => ExpressionTree.fromExpression(''), 'EMPTY_INPUT');
+    expectError(() => ExpressionTree.fromExpression('   '), 'EMPTY_INPUT');
     expectError(() => ExpressionTree.fromExpression('()'), 'EMPTY_PARENTHESES');
-    expectError(() => ExpressionTree.fromExpression('5 3'), 'UNEXPECTED_TOKEN');
-    expectError(() => ExpressionTree.fromExpression('(5)(3)'), 'UNEXPECTED_TOKEN');
+    expectError(() => ExpressionTree.fromExpression('(8 + 2'), 'UNBALANCED_PARENTHESES');
+    expectError(() => ExpressionTree.fromExpression('5 + 3)'), 'UNBALANCED_PARENTHESES');
+    expectError(() => ExpressionTree.fromExpression(')('), 'UNBALANCED_PARENTHESES');
   });
 
-  it('el último paso usa TOP para leer el resultado', () => {
-    const trace = evaluate('(5+3)*2');
-    const last = trace.steps.at(-1);
-    expect(last?.kind).toBe('RESULT');
-    expect(last?.stackAfter.map((e) => e.value)).toEqual([16]);
+  it('detecta operadores consecutivos, operandos faltantes y multiplicación implícita', () => {
+    expectError(() => ExpressionTree.fromExpression('5 + * 3'), 'CONSECUTIVE_OPERATORS');
+    expectError(() => ExpressionTree.fromExpression('8 + * 2'), 'CONSECUTIVE_OPERATORS');
+    expectError(() => ExpressionTree.fromExpression('5++3'), 'CONSECUTIVE_OPERATORS');
+    expectError(() => ExpressionTree.fromExpression('5+-3'), 'CONSECUTIVE_OPERATORS');
+    expectError(() => ExpressionTree.fromExpression('5 +'), 'MISSING_OPERAND');
+    expectError(() => ExpressionTree.fromExpression('* 5'), 'MISSING_OPERAND');
+    expectError(() => ExpressionTree.fromExpression('5 3'), 'CONSECUTIVE_OPERANDS');
+    expectError(() => ExpressionTree.fromExpression('5(3 + 2)'), 'CONSECUTIVE_OPERANDS');
+    expectError(() => ExpressionTree.fromExpression('(5)(3)'), 'CONSECUTIVE_OPERANDS');
   });
 
-  it('cada recorrido produce su valor: prefija = posfija; el inorden sin paréntesis puede cambiar', () => {
-    const v = evaluateNotations(ExpressionTree.fromExpression('(18-6)/(2+1)'));
-    expect(v.prefija).toEqual({ value: 4 });
-    expect(v.posfija).toEqual({ value: 4 });
-    expect(v.infija).toEqual({ value: 4 });
-    expect(v.infijaSinParentesis).toEqual({ value: 16 });
-    const n = evaluateNotations(ExpressionTree.fromExpression('-(4+2)*3'));
-    expect(n.prefija).toEqual({ value: -18 });
-    expect(n.infijaSinParentesis).toEqual({ value: 2 });
-    const z = evaluateNotations(ExpressionTree.fromExpression('9/(3-3)'));
-    expect('error' in z.prefija && z.prefija.error.code).toBe('DIVISION_BY_ZERO');
+  it('conserva tokens léxicos cuando falla solo la fase sintáctica (CP12: (5 + 3)', () => {
+    const analysis = ExpressionTree.analyze('(5 + 3');
+    expect(analysis.tokens.map((t) => t.tokenName)).toEqual([
+      'PARÉNTESIS_APERTURA',
+      'NÚMERO',
+      'SUMA',
+      'NÚMERO',
+    ]);
+    expect(analysis.validation.lexical.status).toBe('valid');
+    expect(analysis.validation.syntax.status).toBe('error');
+    expect(analysis.validation.evaluation.status).toBe('skipped');
   });
 
-  it('genera registros de historial y los formatea como archivo .txt plano', () => {
-    const tree = ExpressionTree.fromExpression('(5+3)*2');
+  it('controla pila insuficiente (STACK_UNDERFLOW) y desbordamiento numérico (NON_EVALUABLE_RESULT)', () => {
+    const underflow = evaluatePostorderNodes([new TreeNode('a', 5), new TreeNode('b', '+')]);
+    expect(underflow.result).toBeNull();
+    expect(underflow.error?.code).toBe('STACK_UNDERFLOW');
+    expect(underflow.steps.at(-1)?.kind).toBe('ERROR');
+
+    const overflow = evaluate('10 ^ 400');
+    expect(overflow.result).toBeNull();
+    expect(overflow.error?.code).toBe('NON_EVALUABLE_RESULT');
+  });
+
+  it('compara notaciones y genera historial .txt para CP09', () => {
+    const tree = ExpressionTree.fromExpression('(5 + 3) ^ 2 % 10');
+    const values = evaluateNotations(tree);
+    expect(values.prefija).toEqual({ value: 4 });
+    expect(values.posfija).toEqual({ value: 4 });
+    expect(values.infija).toEqual({ value: 4 });
+
     const trace = evaluatePostorder(tree);
-    const rec = createHistoryRecord(tree, trace, new Date(2026, 10, 18, 12, 30, 0));
-    expect(rec.input).toBe('(5+3)*2');
-    expect(rec.preorden).toBe('* + 5 3 2');
-    expect(rec.inorden).toBe('5 + 3 * 2');
-    expect(rec.posorden).toBe('5 3 + 2 *');
-    expect(rec.result).toBe(16);
-    expect(rec.error).toBeNull();
-
+    const rec = createHistoryRecord(tree, trace, new Date(2026, 11, 5, 17, 5, 0));
+    expect(rec.result).toBe(4);
     const txt = formatHistoryTxt([rec]);
-    expect(txt).toContain('Entrada (Input)   : (5+3)*2');
-    expect(txt).toContain('Salida Posorden   : 5 3 + 2 *');
-    expect(txt).toContain('Resultado Final   : 16');
+    expect(txt).toContain('PROYECTO FINAL');
+    expect(txt).toContain('Entrada (Input)   : (5 + 3) ^ 2 % 10');
+    expect(txt).toContain('Resultado Final   : 4');
   });
 });

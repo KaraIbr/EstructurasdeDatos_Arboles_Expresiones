@@ -1,25 +1,24 @@
 import { ExpressionError } from './errors';
 import { TreeNode } from './Node';
-import type { Operator, Token, TokenType } from './Token';
+import { OPERATOR_TABLE, PARSER_RULES, type Operator } from './operators';
+import { Stack } from './Stack';
+import type { Token, TokenType } from './Token';
 
 /**
- * Analizador sintáctico descendente recursivo.
+ * Analizador sintáctico básico basado en reglas de secuencia y precedencia
+ * explícita (sin gramáticas formales ni autómatas finitos).
  *
- * Gramática (la precedencia queda codificada en los niveles):
- *
- *   expresion → termino  ( ('+' | '-') termino )*
- *   termino   → factor   ( ('*' | '/') factor  )*
- *   factor    → ('-' | '+') factor | NUMERO | '(' expresion ')'
- *
- * Signo (operador unario): un '-' o '+' que aparece donde se espera un
- * OPERANDO (al inicio, tras otro operador o tras '(') es un signo, no una resta.
- *   -3        → hoja con valor −3
- *   -(4+2)    → (−1) × (4+2)   (el −1 es un nodo implícito)
- * Así el árbol sigue siendo binario y la evaluación con pila no cambia.
- *
- * Cada producción devuelve el subárbol que reconoce, de modo que el resultado
- * final ES el Árbol Binario de Expresión (AST). Los operadores del mismo nivel
- * se asocian por la izquierda: 8-2-1 se agrupa como (8-2)-1.
+ * Validaciones ejecutadas en orden:
+ *  1. Expresión no vacía.
+ *  2. Paréntesis balanceados y correctamente ubicados (mediante pila).
+ *  3. Reglas de secuencia: sin paréntesis vacíos '()', sin operadores
+ *     consecutivos, sin operandos consecutivos ni multiplicación implícita,
+ *     y operandos completos para cada operador binario.
+ *  4. Construcción del Árbol Binario de Expresión respetando:
+ *       1) ( )
+ *       2) ^         (derecha a izquierda)
+ *       3) *, /, %   (izquierda a derecha)
+ *       4) +, -      (izquierda a derecha)
  */
 export class Parser {
   private readonly tokens: readonly Token[];
@@ -33,44 +32,172 @@ export class Parser {
   parse(): TreeNode {
     this.current = 0;
     this.nextId = 0;
-    this.assertBalancedParentheses();
 
-    const root = this.expresion();
+    this.assertNotEmpty();
+    this.assertBalancedParentheses();
+    this.assertValidTokenSequence();
+
+    const root = this.parsePrecedence(1);
 
     const leftover = this.peek();
     if (leftover) {
       throw new ExpressionError(
         'UNEXPECTED_TOKEN',
-        `Símbolo inesperado '${leftover.lexeme}' en la columna ${leftover.position + 1}: falta un operador entre operandos.`,
+        `Símbolo inesperado '${leftover.lexeme}' en la columna ${leftover.position + 1}.`,
         leftover.position,
       );
     }
     return root;
   }
 
-  // ── Reglas gramaticales ──────────────────────────────────────────────
+  // ── 1. Validaciones sintácticas básicas ──────────────────────────────
 
-  private expresion(): TreeNode {
-    let izq = this.termino();
-    while (this.matchOperator('+', '-')) {
-      const operador = this.previous().lexeme as Operator;
-      const der = this.termino();
-      izq = this.createNode(operador, izq, der);
+  private assertNotEmpty(): void {
+    if (this.tokens.length === 0) {
+      throw new ExpressionError('EMPTY_INPUT', 'Escribe una expresión aritmética para comenzar.');
     }
+  }
+
+  /** Verifica balance y ubicación de paréntesis usando nuestra estructura Stack. */
+  private assertBalancedParentheses(): void {
+    const aperturas = new Stack<number>();
+    for (const token of this.tokens) {
+      if (token.type === 'LPAREN') {
+        aperturas.push(token.position);
+      } else if (token.type === 'RPAREN') {
+        if (aperturas.isEmpty()) {
+          throw new ExpressionError(
+            'UNBALANCED_PARENTHESES',
+            `Paréntesis de cierre ')' mal ubicado en la columna ${token.position + 1}: no tiene un '(' previo.`,
+            token.position,
+          );
+        }
+        aperturas.pop();
+      }
+    }
+    const pendiente = aperturas.top();
+    if (pendiente !== null) {
+      const faltan = aperturas.size;
+      throw new ExpressionError(
+        'UNBALANCED_PARENTHESES',
+        `Falta${faltan > 1 ? 'n' : ''} ${faltan} paréntesis de cierre: '(' en la columna ${pendiente + 1} nunca se cierra.`,
+        pendiente,
+      );
+    }
+  }
+
+  /** Valida cada transición entre tokens contiguos según las reglas de sintaxis básica. */
+  private assertValidTokenSequence(): void {
+    const first = this.tokens[0]!;
+    if (first.type === 'OPERATOR' && !this.isAllowedUnary(first)) {
+      throw new ExpressionError(
+        'MISSING_OPERAND',
+        `La expresión no puede iniciar con el operador binario '${first.lexeme}' (columna ${first.position + 1}).`,
+        first.position,
+      );
+    }
+
+    const last = this.tokens[this.tokens.length - 1]!;
+    if (last.type === 'OPERATOR') {
+      throw new ExpressionError(
+        'MISSING_OPERAND',
+        `La expresión termina en '${last.lexeme}' (columna ${last.position + 1}): falta el operando derecho.`,
+        last.position,
+      );
+    }
+
+    for (let i = 0; i < this.tokens.length - 1; i++) {
+      const prev = this.tokens[i]!;
+      const next = this.tokens[i + 1]!;
+
+      if (prev.type === 'LPAREN' && next.type === 'RPAREN') {
+        throw new ExpressionError(
+          'EMPTY_PARENTHESES',
+          `Paréntesis vacíos '()' en la columna ${prev.position + 1}.`,
+          prev.position,
+        );
+      }
+
+      if (prev.type === 'LPAREN' && next.type === 'OPERATOR' && !this.isAllowedUnary(next)) {
+        throw new ExpressionError(
+          'MISSING_OPERAND',
+          `Falta el operando izquierdo antes del operador '${next.lexeme}' (columna ${next.position + 1}).`,
+          next.position,
+        );
+      }
+
+      if (prev.type === 'OPERATOR' && next.type === 'OPERATOR') {
+        throw new ExpressionError(
+          'CONSECUTIVE_OPERATORS',
+          `Operadores consecutivos '${prev.lexeme}' y '${next.lexeme}' en la columna ${next.position + 1}.`,
+          next.position,
+        );
+      }
+
+      if (prev.type === 'OPERATOR' && next.type === 'RPAREN') {
+        throw new ExpressionError(
+          'MISSING_OPERAND',
+          `Falta el operando derecho para '${prev.lexeme}' antes de ')' (columna ${next.position + 1}).`,
+          next.position,
+        );
+      }
+
+      if (prev.type === 'NUMBER' && next.type === 'NUMBER') {
+        throw new ExpressionError(
+          'CONSECUTIVE_OPERANDS',
+          `Operandos consecutivos '${prev.lexeme}' y '${next.lexeme}' sin operador (columna ${next.position + 1}).`,
+          next.position,
+        );
+      }
+
+      if (
+        (prev.type === 'NUMBER' && next.type === 'LPAREN') ||
+        (prev.type === 'RPAREN' && next.type === 'NUMBER') ||
+        (prev.type === 'RPAREN' && next.type === 'LPAREN')
+      ) {
+        throw new ExpressionError(
+          'CONSECUTIVE_OPERANDS',
+          `Multiplicación implícita no permitida entre '${prev.lexeme}' y '${next.lexeme}' (columna ${next.position + 1}): escribe '*' explícitamente.`,
+          next.position,
+        );
+      }
+    }
+  }
+
+  private isAllowedUnary(token: Token): boolean {
+    const op = token.operator ?? token.lexeme;
+    return PARSER_RULES.allowUnarySign && (op === '+' || op === '-');
+  }
+
+  // ── 2. Construcción del árbol por niveles de precedencia ─────────────
+
+  /**
+   * Construye el subárbol respetando `OPERATOR_TABLE[op].precedence` y
+   * `OPERATOR_TABLE[op].associativity`:
+   *  - Asociatividad izquierda: el operando derecho exige `precedence + 1`.
+   *  - Asociatividad derecha (^): el operando derecho exige `precedence`.
+   */
+  private parsePrecedence(minPrecedence: number): TreeNode {
+    let izq = this.parsePrimary();
+
+    while (true) {
+      const token = this.peek();
+      if (!token || token.type !== 'OPERATOR') break;
+
+      const opKey = token.operator ?? (token.lexeme as Operator);
+      const spec = OPERATOR_TABLE[opKey];
+      if (spec.precedence < minPrecedence) break;
+
+      this.advance();
+      const nextMinPrecedence = spec.associativity === 'right' ? spec.precedence : spec.precedence + 1;
+      const der = this.parsePrecedence(nextMinPrecedence);
+      izq = this.createNode(spec.symbol, izq, der);
+    }
+
     return izq;
   }
 
-  private termino(): TreeNode {
-    let izq = this.factor();
-    while (this.matchOperator('*', '/')) {
-      const operador = this.previous().lexeme as Operator;
-      const der = this.factor();
-      izq = this.createNode(operador, izq, der);
-    }
-    return izq;
-  }
-
-  private factor(): TreeNode {
+  private parsePrimary(): TreeNode {
     const token = this.peek();
 
     if (!token) {
@@ -89,24 +216,15 @@ export class Parser {
 
       case 'LPAREN': {
         this.advance();
-        const inner = this.peek();
-        if (inner?.type === 'RPAREN') {
-          throw new ExpressionError(
-            'EMPTY_PARENTHESES',
-            `Paréntesis vacíos '()' en la columna ${token.position + 1}.`,
-            token.position,
-          );
-        }
-        const node = this.expresion();
+        const node = this.parsePrecedence(1);
         this.consume('RPAREN', `Se esperaba ')' para cerrar el paréntesis de la columna ${token.position + 1}.`);
         return node;
       }
 
       case 'OPERATOR':
-        // Un '-' o '+' en posición de operando es un SIGNO (operador unario).
-        if (token.lexeme === '-' || token.lexeme === '+') {
+        if (this.isAllowedUnary(token)) {
           this.advance();
-          const operando = this.factor();
+          const operando = this.parsePrimary();
           return token.lexeme === '-' ? this.negate(operando) : operando;
         }
         throw new ExpressionError(
@@ -118,43 +236,13 @@ export class Parser {
       case 'RPAREN':
         throw new ExpressionError(
           'MISSING_OPERAND',
-          `Se esperaba un número antes de ')' en la columna ${token.position + 1}.`,
+          `Se esperaba un operando antes de ')' en la columna ${token.position + 1}.`,
           token.position,
         );
     }
   }
 
-  // ── Validación previa ────────────────────────────────────────────────
-
-  /** Verifica el balance de paréntesis con una pila de posiciones de apertura. */
-  private assertBalancedParentheses(): void {
-    const aperturas: number[] = [];
-    for (const token of this.tokens) {
-      if (token.type === 'LPAREN') {
-        aperturas.push(token.position);
-      } else if (token.type === 'RPAREN') {
-        if (aperturas.length === 0) {
-          throw new ExpressionError(
-            'UNBALANCED_PARENTHESES',
-            `Paréntesis de cierre ')' en la columna ${token.position + 1} sin su '(' correspondiente.`,
-            token.position,
-          );
-        }
-        aperturas.pop();
-      }
-    }
-    const pendiente = aperturas[aperturas.length - 1];
-    if (pendiente !== undefined) {
-      const faltan = aperturas.length;
-      throw new ExpressionError(
-        'UNBALANCED_PARENTHESES',
-        `Falta${faltan > 1 ? 'n' : ''} ${faltan} paréntesis de cierre: '(' de la columna ${pendiente + 1} nunca se cierra.`,
-        pendiente,
-      );
-    }
-  }
-
-  // ── Utilidades de navegación ─────────────────────────────────────────
+  // ── 3. Utilidades de nodos y lectura de tokens ───────────────────────
 
   private createNode(
     info: number | Operator,
@@ -165,13 +253,10 @@ export class Parser {
     return new TreeNode(`n${this.nextId++}`, info, izq, der, synthetic);
   }
 
-  /** Aplica un signo negativo a un operando ya reconocido. */
   private negate(operando: TreeNode): TreeNode {
     if (typeof operando.info === 'number') {
-      // Número (o número con signo previo): basta con invertir su valor en la hoja.
       return this.createNode(-operando.info, null, null, operando.synthetic);
     }
-    // Subexpresión: −(x) se representa como (−1) × x para conservar el árbol binario.
     const menosUno = this.createNode(-1, null, null, true);
     return this.createNode('*', menosUno, operando, true);
   }
@@ -180,25 +265,10 @@ export class Parser {
     return this.tokens[this.current];
   }
 
-  private previous(): Token {
-    const token = this.tokens[this.current - 1];
-    if (!token) throw new ExpressionError('MALFORMED_TREE', 'Lectura fuera de rango en el parser.');
-    return token;
-  }
-
   private advance(): Token | undefined {
     const token = this.peek();
     if (token) this.current++;
     return token;
-  }
-
-  private matchOperator(...operators: Operator[]): boolean {
-    const token = this.peek();
-    if (token?.type === 'OPERATOR' && (operators as string[]).includes(token.lexeme)) {
-      this.current++;
-      return true;
-    }
-    return false;
   }
 
   private consume(type: TokenType, message: string): Token {

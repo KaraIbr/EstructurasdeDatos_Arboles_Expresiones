@@ -1,26 +1,32 @@
-import { Header } from "./components/Header";
-import { HistoryBlock } from "./components/HistoryBlock";
-import { PlaybackControls } from "./components/PlaybackControls";
-import { ResultBlock } from "./components/ResultBlock";
-import { StackVisualizer } from "./components/StackVisualizer";
-import { TraversalsBlock } from "./components/TraversalsBlock";
-import { TreeCanvas } from "./components/TreeCanvas";
-import { TutorPanel } from "./components/TutorPanel";
-import { useExpressionEvaluator } from "./hooks/useExpressionEvaluator";
+import { formatInfo } from './core';
+import { AnalysisBlock } from './components/AnalysisBlock';
+import { Header } from './components/Header';
+import { HistoryBlock } from './components/HistoryBlock';
+import { PlaybackControls } from './components/PlaybackControls';
+import { ResultBlock } from './components/ResultBlock';
+import { StackVisualizer } from './components/StackVisualizer';
+import { TraversalsBlock } from './components/TraversalsBlock';
+import { TreeCanvas } from './components/TreeCanvas';
+import { TutorPanel } from './components/TutorPanel';
+import { useExpressionEvaluator } from './hooks/useExpressionEvaluator';
 
 export default function App() {
   const { state, view, dispatch } = useExpressionEvaluator();
-  const { currentStep } = view;
-  const activeNodeId =
-    currentStep && currentStep.kind !== "ERROR" ? currentStep.nodeId : null;
-  const errorNodeId = currentStep?.kind === "ERROR" ? currentStep.nodeId : null;
+  const { currentStep, activeNodeId, errorNodeId } = view;
+
   // Un paso "apila" si es un operando o el resultado de un operador: ambos hacen PUSH.
   const isPushStep =
-    currentStep?.kind === "PUSH_OPERAND" ||
-    currentStep?.kind === "APPLY_OPERATOR";
+    !state.traversalRun &&
+    (currentStep?.kind === 'PUSH_OPERAND' || currentStep?.kind === 'APPLY_OPERATOR');
   const pushPulse =
     isPushStep && currentStep
       ? { nodeId: currentStep.nodeId, key: `push-${currentStep.index}` }
+      : null;
+
+  // Nodo actualmente enfocado (por recorrido individual o por evaluación paso a paso)
+  const activeNode =
+    activeNodeId && state.traversals
+      ? state.traversals[view.activeTraversal].find((n) => n.id === activeNodeId) ?? null
       : null;
 
   return (
@@ -34,12 +40,17 @@ export default function App() {
       <div className="grid flex-1 grid-cols-12 lg:min-h-0">
         {/* Lienzo principal — 6 columnas */}
         <main className="col-span-12 flex min-h-[420px] min-w-0 flex-col lg:col-span-6 lg:min-h-0">
-          <div className="flex items-center justify-between px-6 pt-4 lg:px-10">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-6 pt-4 lg:px-10">
             <p className="font-comfortaa text-[12px] font-semibold text-mute">
               Árbol binario de expresión
               {state.tree && (
                 <span className="tabular ml-2 font-rubik font-normal">
                   · {state.tree.size()} nodos · altura {state.tree.altura()}
+                </span>
+              )}
+              {activeNode && (
+                <span className="tabular ml-2 rounded border border-brand/40 bg-brand/10 px-1.5 py-0.5 font-rubik text-[11px] font-medium text-brand">
+                  Nodo actual: {formatInfo(activeNode.info, true)}
                 </span>
               )}
             </p>
@@ -57,15 +68,26 @@ export default function App() {
           </div>
         </main>
 
-        {/* Panel de evaluación — 6 columnas: cuadrícula A | B, D abajo y el Modo Tutor al hacer scroll */}
+        {/* Panel de análisis y evaluación — 6 columnas */}
         <aside className="scrollbar-thin col-span-12 flex min-w-0 flex-col border-t border-hairline lg:col-span-6 lg:min-h-0 lg:overflow-x-hidden lg:overflow-y-auto lg:border-t-0 lg:border-l">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:min-h-full lg:auto-rows-min lg:content-start">
+          <div className="border-b border-hairline">
+            <AnalysisBlock
+              expression={state.analyzedInput}
+              tokens={state.tokens}
+              validation={view.validation}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:auto-rows-min lg:content-start">
             <div className="min-w-0 border-b border-hairline sm:border-r">
               <TraversalsBlock
                 traversals={state.traversals}
                 activeNodeId={activeNodeId}
-                visitedIds={view.visitedIds}
+                activeTraversal={view.activeTraversal}
+                visitedIds={view.traversalVisitedIds}
+                traversalRun={state.traversalRun}
                 showValues={view.finished}
+                dispatch={dispatch}
               />
             </div>
             <div className="min-w-0 border-b border-hairline">
@@ -83,6 +105,7 @@ export default function App() {
               />
             </div>
           </div>
+
           <TutorPanel
             history={view.history}
             current={currentStep}
@@ -106,11 +129,10 @@ export default function App() {
 
       <footer className="flex flex-wrap justify-between gap-2 border-t border-hairline px-6 py-2 font-rubik text-[11px] text-mute lg:px-10">
         <span>
-          Proyecto Integrador · Parcial 02 · Estructuras de Datos y Compiladores
+          Proyecto Final · FP34 · Estructuras de Datos y Compiladores
         </span>
         <span>
-          Karina Patricia Ibarra Morales · Dra. Blanca Guadalupe Estrada
-          Rentería
+          Global University · Dra. Blanca Guadalupe Estrada Rentería
         </span>
       </footer>
     </div>
@@ -118,15 +140,15 @@ export default function App() {
 }
 
 function Legend() {
-  const item = "flex items-center gap-1.5";
+  const item = 'flex items-center gap-1.5';
   return (
     <ul className="hidden items-center gap-4 font-rubik text-[11px] text-mute sm:flex">
       <li className={item}>
-        <span className="size-2.5 rounded-full border border-operator bg-operator-tint" />{" "}
+        <span className="size-2.5 rounded-full border border-operator bg-operator-tint" />{' '}
         Operador
       </li>
       <li className={item}>
-        <span className="size-2.5 rounded-full border border-graphite bg-bone" />{" "}
+        <span className="size-2.5 rounded-full border border-graphite bg-bone" />{' '}
         Operando
       </li>
       <li className={item}>
