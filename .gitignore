@@ -23,3 +23,6 @@ npm-debug.log*
 .cursor/
 .cursorrules
 .claudeproject
+
+# Apuntes locales de clase (PDF/DOCX/PPTX)
+ApuntesP3/
