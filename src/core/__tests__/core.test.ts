@@ -8,6 +8,7 @@ import {
   Stack,
   TreeNode,
   createHistoryRecord,
+  describeToken,
   evaluateNotations,
   evaluatePostorder,
   evaluatePostorderNodes,
@@ -259,5 +260,51 @@ describe('Casos borde sintácticos y de evaluación', () => {
     expect(txt).toContain('PROYECTO FINAL');
     expect(txt).toContain('Entrada (Input)   : (5 + 3) ^ 2 % 10');
     expect(txt).toContain('Resultado Final   : 4');
+  });
+});
+
+describe('Desglose detallado del Analizador Léxico y Sintáctico', () => {
+  it('conserva tokens escaneados antes del fallo léxico y detalla el carácter inválido (CP10: 5 @ 3)', () => {
+    const analysis = ExpressionTree.analyze('5 @ 3');
+    // Regla RF04: tokens públicos quedan vacíos al detenerse el flujo
+    expect(analysis.tokens).toEqual([]);
+    // Diagnóstico: conserva el '5' previo y registra el '@' en columna 3 (base 0 = 2)
+    expect(analysis.lexical.scannedTokens.map((t) => t.lexeme)).toEqual(['5']);
+    expect(analysis.lexical.errorItem?.lexeme).toBe('@');
+    expect(analysis.lexical.errorItem?.position).toBe(2);
+    expect(analysis.syntax.checks.every((c) => c.status === 'skipped')).toBe(true);
+  });
+
+  it('reporta las 4 verificaciones sintácticas, pares de paréntesis y enlace tokenIndex en CP09', () => {
+    const analysis = ExpressionTree.analyze('(5 + 3) ^ 2 % 10');
+    expect(analysis.error).toBeNull();
+    expect(analysis.syntax.checks.map((c) => c.status)).toEqual(['pass', 'pass', 'pass', 'pass']);
+    expect(analysis.syntax.parenPairs).toHaveLength(1);
+    expect(analysis.syntax.parenPairs[0]).toMatchObject({ openIndex: 0, closeIndex: 4, depth: 1 });
+    expect(analysis.syntax.maxParenDepth).toBe(1);
+    expect(analysis.syntax.rootSummary).toContain('MÓDULO');
+
+    // Cada nodo no sintético apunta a su token original para resaltado cruzado
+    const root = analysis.tree!.root;
+    expect(root.info).toBe('%');
+    expect(root.tokenIndex).toBe(7);
+
+    // describeToken genera explicaciones dinámicas desde OPERATOR_TABLE y pares de paréntesis
+    const powerDesc = describeToken(analysis.tokens[5]!, 5, analysis.syntax.parenPairs);
+    expect(powerDesc.category).toBe('Operador binario');
+    expect(powerDesc.role).toContain('Derecha → Izquierda');
+
+    const lparenDesc = describeToken(analysis.tokens[0]!, 0, analysis.syntax.parenPairs);
+    expect(lparenDesc.pairTokenIndex).toBe(4);
+  });
+
+  it('identifica la regla exacta infringida en errores sintácticos (CP11 y CP12)', () => {
+    const cp11 = ExpressionTree.analyze('8 + * 2');
+    expect(cp11.syntax.checks.map((c) => c.status)).toEqual(['pass', 'pass', 'fail', 'skipped']);
+    expect(cp11.syntax.checks[2]?.detail).toContain('CONSECUTIVE_OPERATORS');
+
+    const cp12 = ExpressionTree.analyze('(5 + 3');
+    expect(cp12.syntax.checks.map((c) => c.status)).toEqual(['pass', 'fail', 'skipped', 'skipped']);
+    expect(cp12.syntax.checks[1]?.relatedTokenIndices).toEqual([0]);
   });
 });

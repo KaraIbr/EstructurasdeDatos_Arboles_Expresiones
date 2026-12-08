@@ -1,5 +1,5 @@
-import { Eraser, GitFork, Play } from 'lucide-react';
-import type { Dispatch } from 'react';
+import { ChevronDown, ChevronUp, Eraser, GitFork, Play, Scale } from 'lucide-react';
+import { useState, type Dispatch } from 'react';
 import { EDGE_TEST_CASES, ERROR_LABELS, PROJECT_TEST_CASES, type TestCaseSpec } from '../core';
 import type { EvaluatorAction, UiError } from '../hooks/useExpressionEvaluator';
 import logo from '../logo.png';
@@ -17,25 +17,51 @@ const PHASE_BADGE: Record<UiError['phase'], string> = {
   EVALUATION: 'Evaluación',
 };
 
+/**
+ * Encabezado institucional del Proyecto Final (FP34):
+ * muestra datos académicos, licenciamiento, barra de entrada de expresión,
+ * controles primarios y botones rápidos para los casos de prueba.
+ */
 export function Header({ input, parseError, dispatch }: HeaderProps) {
+  // Permite plegar los botones rápidos de casos de prueba para ganar espacio vertical durante la demo
+  const [showCases, setShowCases] = useState(true);
+  const totalCases = PROJECT_TEST_CASES.length + EDGE_TEST_CASES.length;
+
   return (
-    <header className="border-b border-hairline px-6 pt-5 pb-4 lg:px-10">
-      <div className="grid grid-cols-12 items-end gap-x-8 gap-y-4">
-        {/* Título institucional */}
-        <div className="col-span-12 lg:col-span-3">
-          <div className="flex items-center gap-3">
-            <img src={logo} alt="Global University" className="h-6 w-auto mix-blend-multiply opacity-90" />
-            <span className="font-rubik text-[11px] tracking-[0.14em] whitespace-nowrap text-mute uppercase">
-              Proyecto Final · FP34
+    <header className="border-b border-hairline px-6 pt-4 pb-3.5 lg:px-8">
+      <div className="grid grid-cols-12 items-end gap-x-6 gap-y-3">
+        {/* Identidad institucional del Proyecto Final */}
+        <div className="col-span-12 lg:col-span-5">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <img src={logo} alt="Global University" className="h-5 w-auto mix-blend-multiply opacity-90" />
+            <span className="font-rubik text-[10px] tracking-[0.12em] text-mute uppercase">
+              Proyecto Final · FP34 · Facultad de Ingeniería
             </span>
           </div>
-          <h1 className="mt-1 font-comfortaa text-xl font-bold tracking-tight text-graphite">
-            Árbol de Expresión <span className="font-normal text-mute">/</span> Pila
+          <h1 className="mt-1 font-comfortaa text-lg font-bold tracking-tight text-graphite sm:text-xl">
+            Analizador de Operaciones Aritméticas
           </h1>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-rubik text-[11px] text-graphite-soft">
+            <span>Karina Patricia Ibarra Morales</span>
+            <span className="text-mute" aria-hidden>·</span>
+            <span>Dra. Blanca Guadalupe Estrada Rentería</span>
+            <Tooltip
+              placement="bottom"
+              content="Licencia Educativa No Comercial: uso libre para estudio, docencia y evaluación académica sin fines de lucro, con atribución de autoría y sin garantía (ver archivo LICENSE)."
+            >
+              <span
+                tabIndex={0}
+                className="inline-flex cursor-help items-center gap-1 rounded border border-hairline-strong bg-bone-deep/70 px-1.5 py-0.5 text-[10px] font-medium text-mute transition-colors hover:border-graphite/40 hover:text-graphite"
+              >
+                <Scale size={11} strokeWidth={1.7} aria-hidden />
+                Licencia Educativa No Comercial
+              </span>
+            </Tooltip>
+          </div>
         </div>
 
-        {/* Barra de captura */}
-        <div className="col-span-12 lg:col-span-6">
+        {/* Barra de captura de expresión */}
+        <div className="col-span-12 lg:col-span-4">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -44,7 +70,7 @@ export function Header({ input, parseError, dispatch }: HeaderProps) {
           >
             <Tooltip
               className="w-full"
-              content="Escribe una expresión con enteros/decimales, paréntesis () y operadores + − * / ^ %. Presiona Enter para generar el árbol."
+              content="Escribe una expresión con enteros/decimales, paréntesis () y operadores + − * / ^ %. Presiona Enter para analizar y generar el árbol."
             >
               <label className="w-full">
                 <span className="sr-only">Expresión aritmética</span>
@@ -55,7 +81,7 @@ export function Header({ input, parseError, dispatch }: HeaderProps) {
                   autoComplete="off"
                   placeholder="Ej. (5 + 3) ^ 2 % 10"
                   aria-invalid={parseError !== null}
-                  className={`tabular w-full border-0 border-b bg-transparent pt-1 pb-2 font-rubik text-2xl tracking-wide text-graphite placeholder:text-mute/60 focus:outline-none ${
+                  className={`tabular w-full border-0 border-b bg-transparent pt-1 pb-1.5 font-rubik text-xl tracking-wide text-graphite placeholder:text-mute/60 focus:outline-none sm:text-2xl ${
                     parseError ? 'border-terracotta' : 'border-graphite/40 focus:border-graphite'
                   }`}
                 />
@@ -65,14 +91,14 @@ export function Header({ input, parseError, dispatch }: HeaderProps) {
         </div>
 
         {/* Controles primarios */}
-        <div className="col-span-12 flex items-center gap-2 lg:col-span-3 lg:justify-end">
+        <div className="col-span-12 flex flex-wrap items-center gap-2 lg:col-span-3 lg:justify-end">
           <Tooltip content="Ejecuta análisis léxico y sintáctico básico y construye el Árbol Binario de Expresión.">
             <button
               type="button"
               onClick={() => dispatch({ type: 'BUILD' })}
-              className="inline-flex items-center gap-2 whitespace-nowrap rounded-md border border-graphite/30 px-3.5 py-2 font-comfortaa text-[13px] font-semibold text-graphite transition-colors hover:border-graphite hover:bg-bone-deep"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-graphite/30 px-3 py-2 font-comfortaa text-[12px] font-semibold text-graphite transition-colors hover:border-graphite hover:bg-bone-deep"
             >
-              <GitFork size={15} strokeWidth={1.6} className="rotate-180" />
+              <GitFork size={14} strokeWidth={1.6} className="rotate-180" />
               Generar Árbol
             </button>
           </Tooltip>
@@ -80,9 +106,9 @@ export function Header({ input, parseError, dispatch }: HeaderProps) {
             <button
               type="button"
               onClick={() => dispatch({ type: 'EVALUATE' })}
-              className="inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2 font-comfortaa text-[13px] font-bold text-bone transition-colors hover:bg-brand-deep"
+              className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3.5 py-2 font-comfortaa text-[12px] font-bold text-bone transition-colors hover:bg-brand-deep"
             >
-              <Play size={14} strokeWidth={2} />
+              <Play size={13} strokeWidth={2} />
               Evaluar
             </button>
           </Tooltip>
@@ -91,19 +117,43 @@ export function Header({ input, parseError, dispatch }: HeaderProps) {
               type="button"
               onClick={() => dispatch({ type: 'CLEAR' })}
               aria-label="Limpiar"
-              className="inline-flex items-center gap-2 rounded-md px-3 py-2 font-comfortaa text-[13px] font-semibold text-mute transition-colors hover:bg-bone-deep hover:text-graphite"
+              className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-2 font-comfortaa text-[12px] font-semibold text-mute transition-colors hover:bg-bone-deep hover:text-graphite"
             >
-              <Eraser size={15} strokeWidth={1.6} />
+              <Eraser size={14} strokeWidth={1.6} />
               Limpiar
             </button>
           </Tooltip>
         </div>
 
-        {/* Mensaje de error y catálogo de casos de prueba CP01–CP14 + casos borde */}
-        <div className="col-span-12 space-y-2 lg:col-span-9 lg:col-start-4">
+        {/* Alerta de error y secciones plegables de casos de prueba */}
+        <div className="col-span-12 space-y-1.5 border-t border-hairline pt-2">
           {parseError && <ErrorLine input={input} error={parseError} />}
-          <CaseRow label="CP01–CP14" cases={PROJECT_TEST_CASES} input={input} dispatch={dispatch} />
-          <CaseRow label="Casos borde" cases={EDGE_TEST_CASES} input={input} dispatch={dispatch} />
+          <div className="flex items-start justify-between gap-3">
+            {showCases ? (
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <CaseRow label="Casos de prueba analizador" cases={PROJECT_TEST_CASES} input={input} dispatch={dispatch} />
+                <CaseRow label="Casos prueba borde" cases={EDGE_TEST_CASES} input={input} dispatch={dispatch} />
+              </div>
+            ) : (
+              <span className="py-0.5 font-rubik text-[11px] text-mute">
+                Catálogo oculto ({totalCases} casos rápidos disponibles: CP01–CP14 y B01–B05)
+              </span>
+            )}
+            <Tooltip
+              placement="bottom-end"
+              content={showCases ? 'Oculta los casos de prueba para dar más espacio vertical al árbol y al analizador.' : 'Muestra los casos de prueba analizador y borde.'}
+            >
+              <button
+                type="button"
+                aria-expanded={showCases}
+                onClick={() => setShowCases((prev) => !prev)}
+                className="inline-flex shrink-0 items-center gap-1 rounded border border-hairline-strong px-2 py-0.5 font-comfortaa text-[10px] font-semibold text-mute transition-colors hover:border-graphite hover:text-graphite"
+              >
+                {showCases ? <ChevronUp size={12} strokeWidth={1.8} /> : <ChevronDown size={12} strokeWidth={1.8} />}
+                {showCases ? 'Ocultar casos' : 'Mostrar casos'}
+              </button>
+            </Tooltip>
+          </div>
         </div>
       </div>
     </header>
@@ -123,7 +173,7 @@ function CaseRow({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <span className="mr-1 w-[5.5rem] whitespace-nowrap font-comfortaa text-[11px] font-semibold text-mute">
+      <span className="mr-1 min-w-[10.5rem] whitespace-nowrap font-comfortaa text-[11px] font-semibold text-mute">
         {label}
       </span>
       {cases.map((c) => {
@@ -154,7 +204,7 @@ function CaseRow({
 
 function ErrorLine({ input, error }: { input: string; error: UiError }) {
   return (
-    <div role="alert" className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[13px]">
+    <div role="alert" className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 pb-1 text-[13px]">
       <span className="rounded bg-terracotta-tint px-2 py-0.5 font-comfortaa text-[11px] font-bold text-terracotta">
         {PHASE_BADGE[error.phase]} · {ERROR_LABELS[error.code]}
       </span>

@@ -3,6 +3,7 @@ import {
   ERROR_LABELS,
   formatInfo,
   formatNumber,
+  formatOperand,
   type EvaluationStep,
 } from "../core";
 import { Section } from "./Section";
@@ -11,12 +12,6 @@ interface ResultBlockProps {
   step: EvaluationStep | null;
   history: readonly EvaluationStep[];
   finished: boolean;
-}
-
-/** Número con glifo − y entre paréntesis si es negativo: 8 − (−2). */
-function operand(value: number): string {
-  const text = formatInfo(value, true);
-  return value < 0 ? `(${text})` : text;
 }
 
 export function ResultBlock({ step, history, finished }: ResultBlockProps) {
@@ -57,15 +52,20 @@ export function ResultBlock({ step, history, finished }: ResultBlockProps) {
                 {formatNumber(result)}
               </motion.p>
             ) : (
-              <motion.p
+              <motion.div
                 key="empty"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="tabular font-rubik text-6xl leading-none font-light text-mute/40"
+                className="flex items-baseline gap-2.5"
               >
-                —
-              </motion.p>
+                <span className="tabular font-rubik text-3xl leading-none font-light text-mute/50">
+                  —
+                </span>
+                <span className="font-rubik text-[12px] text-mute">
+                  Pulsa <span className="font-medium text-graphite-soft">Evaluar</span> para calcular con la pila.
+                </span>
+              </motion.div>
             )}
           </AnimatePresence>
         </div>
@@ -91,11 +91,11 @@ export function ResultBlock({ step, history, finished }: ResultBlockProps) {
                       {i + 1}.
                     </span>
                     <span>
-                      {operand(op.izquierdo ?? 0)}{" "}
+                      {formatOperand(op.izquierdo ?? 0)}{" "}
                       <span className="text-operator">
                         {formatInfo(op.info, true)}
                       </span>{" "}
-                      {operand(op.derecho ?? 0)} ={" "}
+                      {formatOperand(op.derecho ?? 0)} ={" "}
                       <span className="font-medium">
                         {formatInfo(op.result ?? 0, true)}
                       </span>

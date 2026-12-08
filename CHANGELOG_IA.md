@@ -78,3 +78,16 @@ Registro trazable de cada intervención asistida por IA durante la ampliación y
   - Se actualizó `README.md` al Proyecto Final (FP34) con tabla exacta de las 4 capturas de UI por agregar.
   - Se añadió `ApuntesP3/` a `.gitignore` para no subir material local de clase al repositorio remoto.
 - **Ajustes realizados:** Se verificaron los límites de línea exactos en cada captura de código antes de incrustarlas y se creó la rama `Parcial3` preservando `main` intacta.
+
+
+## Intervención 08 — Rediseño con pestañas, identidad institucional y desglose detallado de Analizadores (Parcial 3)
+- **Fecha:** 2026-12-07
+- **Herramienta / Modelo:** Gemini (Antigravity)
+- **Prompt aplicado:** Planificar e implementar mejoras en la rama `Parcial3`: mantener separación Front/Back, renombrar a *Analizador de Operaciones Aritméticas* con datos institucionales completos y licenciamiento, reestructurar la interfaz con el árbol más compacto a la izquierda y panel derecho con pestañas (`Analizador` | `Recorridos y Pila`) manteniendo fijos Resultado, Modo Tutor e Historial, desglosar en detalle el análisis léxico y sintáctico sin saturar la interfaz, optimizar tokens y documentar el código para estudio y defensa.
+- **Propósito:** Facilitar la revisión académica de las fases de compilación (Unidad 6 / FP34), mejorar legibilidad sin saturación visual y dejar código comentado y guía de estudio para la defensa oral.
+- **Resultado:**
+  - **Núcleo (`src/core/`):** se creó `src/core/analysisDiagnostics.ts` (`describeToken`, `summarizeTokenCounts`, `resolveEvaluationValidation`), se añadió `tokenIndex` opcional a `TreeNode`, `tokenizeWithTrace()` a `Lexer.ts`, `parseWithReport()` a `Parser.ts` (reportando las 4 reglas sintácticas y pares de paréntesis) y se integraron `lexical` y `syntax` en `ExpressionTree.analyze()`.
+  - **Separación Front/Back:** se extrajo `formatOperand()` a `src/core/format.ts` y `localStorage`/descarga `.txt` a `src/lib/browserStorage.ts`.
+  - **Interfaz:** se actualizó `Header.tsx` (*Analizador de Operaciones Aritméticas*, Karina Patricia Ibarra Morales, Dra. Blanca Guadalupe Estrada Rentería, Facultad de Ingeniería, Licencia Educativa No Comercial con tooltip, secciones plegables `Casos de prueba analizador` y `Casos prueba borde`), `LICENSE`, `index.html`, `WorkspaceTabs.tsx` (barra `sticky` con indicador animado), layout `5 / 7` en `App.tsx`, micro-inspector hover/clic + vista `Chips | Tabla` + escalera de precedencia interactiva + checklist sintáctico en `AnalysisBlock.tsx`, estado de error léxico/sintáctico + resaltado cruzado en `TreeCanvas.tsx`, estado pendiente compacto en `ResultBlock.tsx` y lista contraíble en `HistoryBlock.tsx`.
+  - **Pruebas y estudio:** se añadieron pruebas unitarias del diagnóstico léxico/sintáctico en `src/core/__tests__/core.test.ts` y se creó `docs/Guia_Estudio_Analizador.md`.
+- **Ajustes realizados:** Se conservó el comportamiento estricto de RF04 (`analysis.tokens = []` ante error léxico) mientras `analysis.lexical.scannedTokens` y `errorItem` muestran exactamente dónde se detuvo el escáner; las explicaciones de tokens se derivan bajo demanda desde `OPERATOR_TABLE` para mantener tokens livianos y modificabilidad en vivo en 1 línea.

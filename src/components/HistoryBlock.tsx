@@ -1,7 +1,8 @@
-import { Download, Trash2 } from 'lucide-react';
-import type { Dispatch } from 'react';
+import { ChevronDown, ChevronUp, Download, Trash2 } from 'lucide-react';
+import { useState, type Dispatch } from 'react';
 import { formatHistoryTxt, formatNumber, type HistoryRecord } from '../core';
 import type { EvaluatorAction } from '../hooks/useExpressionEvaluator';
+import { downloadTextFile } from '../lib/browserStorage';
 import { Section } from './Section';
 import { Tooltip } from './Tooltip';
 
@@ -10,20 +11,9 @@ interface HistoryBlockProps {
   dispatch: Dispatch<EvaluatorAction>;
 }
 
-function downloadTxtFile(records: readonly HistoryRecord[]) {
-  const content = formatHistoryTxt(records);
-  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'historial_evaluaciones.txt';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
-
 export function HistoryBlock({ records, dispatch }: HistoryBlockProps) {
+  const [expanded, setExpanded] = useState(true);
+
   return (
     <Section
       label="E"
@@ -37,7 +27,7 @@ export function HistoryBlock({ records, dispatch }: HistoryBlockProps) {
             <button
               type="button"
               disabled={records.length === 0}
-              onClick={() => downloadTxtFile(records)}
+              onClick={() => downloadTextFile('historial_evaluaciones.txt', formatHistoryTxt(records))}
               className="inline-flex items-center gap-1.5 rounded border border-graphite/30 px-2.5 py-1 font-comfortaa text-[11px] font-semibold text-graphite transition-colors hover:border-graphite hover:bg-bone-deep disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Download size={12} strokeWidth={1.8} />
@@ -56,10 +46,25 @@ export function HistoryBlock({ records, dispatch }: HistoryBlockProps) {
               </button>
             </Tooltip>
           )}
+          <Tooltip content={expanded ? 'Contrae la lista de historial.' : 'Muestra la lista de historial.'} placement="bottom-end">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-label={expanded ? 'Contraer historial' : 'Expandir historial'}
+              onClick={() => setExpanded((prev) => !prev)}
+              className="inline-flex items-center rounded p-1 text-mute transition-colors hover:bg-bone-deep hover:text-graphite"
+            >
+              {expanded ? <ChevronUp size={14} strokeWidth={1.7} /> : <ChevronDown size={14} strokeWidth={1.7} />}
+            </button>
+          </Tooltip>
         </div>
       }
     >
-      {records.length === 0 ? (
+      {!expanded ? (
+        <p className="font-rubik text-[12px] text-mute">
+          Historial contraído. Pulsa la flecha para ver los registros guardados o descarga el archivo <code className="text-graphite-soft">.txt</code>.
+        </p>
+      ) : records.length === 0 ? (
         <p className="font-rubik text-[13px] text-mute">
           Aún no hay evaluaciones guardadas. Pulsa <span className="font-medium text-graphite">Evaluar</span> para
           registrar la entrada (expresión) y sus salidas (recorridos y resultado) en el historial.

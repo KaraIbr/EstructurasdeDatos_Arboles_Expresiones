@@ -1,12 +1,14 @@
 /**
- * Capa base: TypeScript puro, sin dependencias de React ni del DOM.
+ * Capa base (Back lógico): TypeScript puro, sin dependencias de React ni del DOM.
+ * Toda la lógica de léxico, sintaxis, árbol binario, recorridos, pila y evaluación vive aquí.
  */
 export type { INode, IStack } from './contracts';
 export * from './errors';
 export * from './operators';
 export { TOKEN_TYPE_LABELS, type Token, type TokenType } from './Token';
-export { Lexer } from './Lexer';
-export { Parser } from './Parser';
+export * from './analysisDiagnostics';
+export { Lexer, type LexerTrace } from './Lexer';
+export { Parser, type ParserResult } from './Parser';
 export { TreeNode, type NodeInfo } from './Node';
 export { Stack } from './Stack';
 export {

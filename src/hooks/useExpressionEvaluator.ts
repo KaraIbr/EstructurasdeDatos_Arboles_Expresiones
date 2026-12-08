@@ -1,40 +1,31 @@
 import { useEffect, useMemo, useReducer } from 'react';
 import {
-  ERROR_LABELS,
   ExpressionTree,
   createHistoryRecord,
   evaluateNotations,
   evaluatePostorder,
-  formatNumber,
+  resolveEvaluationValidation,
   type EvaluationStep,
   type EvaluationTrace,
   type ExpressionErrorCode,
   type HistoryRecord,
+  type LexicalBreakdown,
   type NotationValues,
   type StackEntry,
+  type SyntaxBreakdown,
   type Token,
   type TreeNode,
   type ValidationPhase,
   type ValidationReport,
 } from '../core';
+import { loadStoredHistory, saveStoredHistory } from '../lib/browserStorage';
 
 export type Speed = 'lenta' | 'normal' | 'rapida';
 export type TraversalKind = 'preorden' | 'inorden' | 'posorden';
+/** Pestañas principales del panel derecho: Analizador (Fases 1–2) y Recorridos (Fase 3 + Pila). */
+export type WorkspaceTab = 'analyzer' | 'traversals';
 
 export const SPEED_MS: Record<Speed, number> = { lenta: 1700, normal: 1000, rapida: 450 };
-
-const STORAGE_KEY = 'gu_estructuras_historial_fp34_v1';
-
-function loadStoredHistory(): HistoryRecord[] {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as HistoryRecord[]) : [];
-  } catch {
-    return [];
-  }
-}
 
 export interface UiError {
   readonly code: ExpressionErrorCode;
@@ -62,11 +53,13 @@ export interface EvaluatorState {
   readonly input: string;
   readonly analyzedInput: string;
   readonly tokens: readonly Token[];
+  readonly lexical: LexicalBreakdown;
+  readonly syntax: SyntaxBreakdown;
   readonly validation: ValidationReport;
   readonly tree: ExpressionTree | null;
   readonly traversals: Traversals | null;
   readonly trace: EvaluationTrace | null;
-  /** -1 = evaluación preparada, ningún paso ejecutado. */
+  /** -1 = evaluación preparada, ningún paso ejecutado aún. */
   readonly stepIndex: number;
   readonly isPlaying: boolean;
   readonly speed: Speed;
@@ -75,6 +68,8 @@ export interface EvaluatorState {
   readonly traversalRun: TraversalRun | null;
   /** Historial acumulado de evaluaciones (entradas y salidas). */
   readonly historyLog: readonly HistoryRecord[];
+  /** Pestaña activa del panel derecho ('analyzer' | 'traversals'). */
+  readonly activeTab: WorkspaceTab;
 }
 
 export type EvaluatorAction =
@@ -91,6 +86,7 @@ export type EvaluatorAction =
   | { type: 'RESTART' }
   | { type: 'TOGGLE_PLAY' }
   | { type: 'SET_SPEED'; speed: Speed }
+  | { type: 'SET_TAB'; tab: WorkspaceTab }
   | { type: 'CLEAR' }
   | { type: 'CLEAR_HISTORY' };
 
@@ -100,10 +96,25 @@ const EMPTY_VALIDATION: ValidationReport = {
   evaluation: { status: 'pending', detail: 'Esperando árbol válido.' },
 };
 
+const EMPTY_LEXICAL: LexicalBreakdown = {
+  scannedTokens: [],
+  counts: { total: 0, numbers: 0, operators: 0, parentheses: 0 },
+  errorItem: null,
+};
+
+const EMPTY_SYNTAX: SyntaxBreakdown = {
+  checks: [],
+  parenPairs: [],
+  maxParenDepth: 0,
+  rootSummary: null,
+};
+
 const initialState: EvaluatorState = {
   input: '(5 + 3) ^ 2 % 10',
   analyzedInput: '',
   tokens: [],
+  lexical: EMPTY_LEXICAL,
+  syntax: EMPTY_SYNTAX,
   validation: EMPTY_VALIDATION,
   tree: null,
   traversals: null,
@@ -114,9 +125,14 @@ const initialState: EvaluatorState = {
   parseError: null,
   traversalRun: null,
   historyLog: [],
+  activeTab: 'analyzer',
 };
 
-/** Ejecuta análisis léxico y sintáctico interceptando cualquier error del núcleo. */
+/**
+ * Ejecuta las fases 1 (léxico) y 2 (sintáctico) llamando al núcleo `ExpressionTree.analyze`.
+ * Si detecta un error léxico o sintáctico, enfoca automáticamente la pestaña `Analizador`
+ * para mostrar de inmediato qué falló y por qué.
+ */
 function build(state: EvaluatorState, input: string): EvaluatorState {
   const analysis = ExpressionTree.analyze(input);
   const base = {
@@ -124,6 +140,8 @@ function build(state: EvaluatorState, input: string): EvaluatorState {
     input,
     analyzedInput: input,
     tokens: analysis.tokens,
+    lexical: analysis.lexical,
+    syntax: analysis.syntax,
     validation: analysis.validation,
     trace: null,
     stepIndex: -1,
@@ -137,6 +155,7 @@ function build(state: EvaluatorState, input: string): EvaluatorState {
       ...base,
       tree: null,
       traversals: null,
+      activeTab: 'analyzer',
       parseError: { code: err.code, phase: err.phase, message: err.message, position: err.position },
     };
   }
@@ -175,6 +194,7 @@ export function evaluatorReducer(state: EvaluatorState, action: EvaluatorAction)
       if (!built.tree || !built.traversals) return built;
       return {
         ...built,
+        activeTab: 'traversals',
         isPlaying: false,
         traversalRun: { kind: action.kind, index: 0, isPlaying: true },
       };
@@ -200,6 +220,8 @@ export function evaluatorReducer(state: EvaluatorState, action: EvaluatorAction)
       const record = createHistoryRecord(built.tree, trace);
       return {
         ...built,
+        // Al iniciar evaluación con pila, mostrar la pestaña Recorridos (Posorden + Pila LIFO)
+        activeTab: 'traversals',
         trace,
         stepIndex: -1,
         isPlaying: true,
@@ -240,6 +262,9 @@ export function evaluatorReducer(state: EvaluatorState, action: EvaluatorAction)
     case 'SET_SPEED':
       return { ...state, speed: action.speed };
 
+    case 'SET_TAB':
+      return { ...state, activeTab: action.tab };
+
     case 'CLEAR':
       return { ...initialState, input: '', speed: state.speed, historyLog: state.historyLog };
 
@@ -263,6 +288,8 @@ export interface EvaluatorView {
   readonly totalSteps: number;
   readonly finished: boolean;
   readonly validation: ValidationReport;
+  /** Mapa O(1) de índice de token → id de nodo del árbol para resaltado cruzado. */
+  readonly tokenToNodeId: ReadonlyMap<number, string>;
 }
 
 export function useExpressionEvaluator() {
@@ -272,11 +299,7 @@ export function useExpressionEvaluator() {
   }));
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state.historyLog));
-    } catch {
-      // Ignorar si el navegador bloquea localStorage
-    }
+    saveStoredHistory(state.historyLog);
   }, [state.historyLog]);
 
   // Reproducción automática paso a paso de la evaluación con pila.
@@ -305,32 +328,25 @@ export function useExpressionEvaluator() {
       if (step.result !== undefined) partials.set(step.nodeId, step.result);
     }
 
-    const finished = steps.length > 0 && state.stepIndex === steps.length - 1;
-
-    // Estado dinámico de validación en la fase de evaluación
-    let evaluationValidation = state.validation.evaluation;
-    if (state.tree && state.trace) {
-      if (currentStep?.kind === 'ERROR' && currentStep.error) {
-        evaluationValidation = {
-          status: 'error',
-          detail: `${ERROR_LABELS[currentStep.error.code]}: ${currentStep.error.message}`,
-        };
-      } else if (finished && currentStep?.kind === 'RESULT' && currentStep.result !== undefined) {
-        evaluationValidation = {
-          status: 'valid',
-          detail: `Evaluada correctamente con pila → resultado ${formatNumber(currentStep.result)}.`,
-        };
-      } else if (state.stepIndex >= 0) {
-        evaluationValidation = {
-          status: 'pending',
-          detail: `En progreso: paso ${state.stepIndex + 1} de ${steps.length}.`,
-        };
+    // Construir mapa tokenIndex → nodeId en una sola pasada sobre los nodos del árbol
+    const tokenToNodeId = new Map<number, string>();
+    if (state.traversals) {
+      for (const node of state.traversals.preorden) {
+        if (node.tokenIndex !== null) tokenToNodeId.set(node.tokenIndex, node.id);
       }
     }
 
+    const finished = steps.length > 0 && state.stepIndex === steps.length - 1;
+
+    // Estado de la Fase 3 calculado en `src/core/analysisDiagnostics.ts`
     const validation: ValidationReport = {
       ...state.validation,
-      evaluation: evaluationValidation,
+      evaluation: resolveEvaluationValidation(
+        state.validation.evaluation,
+        state.tree !== null,
+        state.trace,
+        state.stepIndex,
+      ),
     };
 
     // Si hay un recorrido individual en ejecución, priorizar su resaltado visual en el árbol
@@ -352,6 +368,7 @@ export function useExpressionEvaluator() {
         totalSteps: steps.length,
         finished,
         validation,
+        tokenToNodeId,
       };
     }
 
@@ -371,6 +388,7 @@ export function useExpressionEvaluator() {
       totalSteps: steps.length,
       finished,
       validation,
+      tokenToNodeId,
     };
   }, [state.trace, state.stepIndex, state.validation, state.tree, state.traversalRun, state.traversals]);
 

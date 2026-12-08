@@ -1,13 +1,19 @@
 import { AnimatePresence, motion } from 'framer-motion';
+import { AlertCircle } from 'lucide-react';
 import { useMemo } from 'react';
-import { formatInfo, formatNumber, type ExpressionTree } from '../core';
+import { formatInfo, formatNumber, type ExpressionTree, type ValidationPhase } from '../core';
 import { layoutTree } from '../lib/treeLayout';
 import { PanZoom } from './PanZoom';
 
 interface TreeCanvasProps {
   tree: ExpressionTree | null;
   activeNodeId: string | null;
+  /** Nodo resaltado al inspeccionar un token o regla en la pestaña Analizador. */
+  inspectedNodeId?: string | null;
   errorNodeId: string | null;
+  /** Fase donde se detuvo la construcción del árbol si la expresión es inválida. */
+  blockedPhase?: ValidationPhase | null;
+  blockedMessage?: string | null;
   visitedIds: ReadonlySet<string>;
   partials: ReadonlyMap<string, number>;
   /** Clave del destello verde: cambia en cada PUSH (null si el paso no apila). */
@@ -16,10 +22,38 @@ interface TreeCanvasProps {
 
 const R = 21;
 
-export function TreeCanvas({ tree, activeNodeId, errorNodeId, visitedIds, partials, pushPulse }: TreeCanvasProps) {
+export function TreeCanvas({
+  tree,
+  activeNodeId,
+  inspectedNodeId = null,
+  errorNodeId,
+  blockedPhase = null,
+  blockedMessage = null,
+  visitedIds,
+  partials,
+  pushPulse,
+}: TreeCanvasProps) {
   const layout = useMemo(() => (tree ? layoutTree(tree.root) : null), [tree]);
 
   if (!tree || !layout) {
+    if (blockedPhase) {
+      const phaseLabel = blockedPhase === 'LEXICAL' ? 'fase léxica' : 'fase sintáctica';
+      return (
+        <div className="flex h-full flex-col items-center justify-center gap-2.5 px-4 text-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-terracotta/40 bg-terracotta-tint/60 px-3 py-1 font-comfortaa text-[12px] font-bold text-terracotta">
+            <AlertCircle size={14} strokeWidth={1.8} aria-hidden />
+            Árbol detenido en {phaseLabel}
+          </span>
+          {blockedMessage && (
+            <p className="max-w-sm font-rubik text-[13px] text-graphite-soft">{blockedMessage}</p>
+          )}
+          <p className="max-w-sm font-rubik text-[12px] text-mute">
+            Revisa el diagnóstico paso a paso en la pestaña <span className="font-medium text-graphite">Analizador</span>.
+          </p>
+        </div>
+      );
+    }
+
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
         <p className="font-comfortaa text-base font-semibold text-graphite-soft">Sin árbol que mostrar</p>
@@ -63,6 +97,7 @@ export function TreeCanvas({ tree, activeNodeId, errorNodeId, visitedIds, partia
         {layout.nodes.map(({ node, x, y, depth }) => {
           const isOp = node.isOperator();
           const isActive = node.id === activeNodeId;
+          const isInspected = node.id === inspectedNodeId && !isActive;
           const isError = node.id === errorNodeId;
           const isVisited = visitedIds.has(node.id);
           const partial = partials.get(node.id);
@@ -112,6 +147,16 @@ export function TreeCanvas({ tree, activeNodeId, errorNodeId, visitedIds, partia
                     strokeWidth={1}
                     initial={{ scale: 0.8, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
+                  />
+                )}
+                {isInspected && (
+                  <motion.circle
+                    r={R + 6}
+                    className="fill-none stroke-graphite"
+                    strokeWidth={1.25}
+                    strokeDasharray="3 2"
+                    initial={{ scale: 0.85, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 0.85 }}
                   />
                 )}
                 <circle

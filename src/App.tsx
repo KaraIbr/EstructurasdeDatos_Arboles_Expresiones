@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { formatInfo } from './core';
 import { AnalysisBlock } from './components/AnalysisBlock';
 import { Header } from './components/Header';
@@ -8,13 +9,27 @@ import { StackVisualizer } from './components/StackVisualizer';
 import { TraversalsBlock } from './components/TraversalsBlock';
 import { TreeCanvas } from './components/TreeCanvas';
 import { TutorPanel } from './components/TutorPanel';
+import { WorkspaceTabs } from './components/WorkspaceTabs';
 import { useExpressionEvaluator } from './hooks/useExpressionEvaluator';
 
+/**
+ * Composición principal de la interfaz (estética Dashboard Nórdico Educativo):
+ *  - Encabezado institucional + barra de entrada + casos de prueba.
+ *  - Izquierda (5 cols): Árbol Binario de Expresión interactivo con PanZoom.
+ *  - Derecha (7 cols):
+ *      • Zona superior con pestañas: [Analizador] | [Recorridos y Pila]
+ *      • Zona inferior fija siempre visible: Resultado, Modo Tutor e Historial.
+ */
 export default function App() {
   const { state, view, dispatch } = useExpressionEvaluator();
   const { currentStep, activeNodeId, errorNodeId } = view;
 
-  // Un paso "apila" si es un operando o el resultado de un operador: ambos hacen PUSH.
+  // Índice del token que el usuario inspecciona en la pestaña Analizador (para resaltar su nodo en el árbol)
+  const [inspectedTokenIdx, setInspectedTokenIdx] = useState<number | null>(null);
+  const inspectedNodeId =
+    inspectedTokenIdx !== null ? view.tokenToNodeId.get(inspectedTokenIdx) ?? null : null;
+
+  // Un paso "apila" si es un operando o el resultado de un operador: ambos ejecutan PUSH.
   const isPushStep =
     !state.traversalRun &&
     (currentStep?.kind === 'PUSH_OPERAND' || currentStep?.kind === 'APPLY_OPERATOR');
@@ -29,6 +44,11 @@ export default function App() {
       ? state.traversals[view.activeTraversal].find((n) => n.id === activeNodeId) ?? null
       : null;
 
+  const hasAnalyzerError =
+    view.validation.lexical.status === 'error' || view.validation.syntax.status === 'error';
+  const isEvaluatingOrTraversing =
+    state.isPlaying || Boolean(state.traversalRun?.isPlaying);
+
   return (
     <div className="flex min-h-full flex-col lg:h-full">
       <Header
@@ -38,9 +58,9 @@ export default function App() {
       />
 
       <div className="grid flex-1 grid-cols-12 lg:min-h-0">
-        {/* Lienzo principal — 6 columnas */}
-        <main className="col-span-12 flex min-h-[420px] min-w-0 flex-col lg:col-span-6 lg:min-h-0">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-6 pt-4 lg:px-10">
+        {/* Lienzo izquierdo: Árbol Binario de Expresión (5 columnas para dar mayor amplitud al panel derecho) */}
+        <main className="col-span-12 flex min-h-[380px] min-w-0 flex-col lg:col-span-5 lg:min-h-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-6 pt-3.5 lg:px-8">
             <p className="font-comfortaa text-[12px] font-semibold text-mute">
               Árbol binario de expresión
               {state.tree && (
@@ -56,11 +76,14 @@ export default function App() {
             </p>
             <Legend />
           </div>
-          <div className="min-h-0 flex-1 px-6 pt-2 pb-4 lg:px-10">
+          <div className="min-h-0 flex-1 px-6 pt-2 pb-4 lg:px-8">
             <TreeCanvas
               tree={state.tree}
               activeNodeId={activeNodeId}
+              inspectedNodeId={inspectedNodeId}
               errorNodeId={errorNodeId}
+              blockedPhase={state.parseError?.phase ?? null}
+              blockedMessage={state.parseError?.message ?? null}
               visitedIds={view.visitedIds}
               partials={view.partials}
               pushPulse={pushPulse}
@@ -68,44 +91,64 @@ export default function App() {
           </div>
         </main>
 
-        {/* Panel de análisis y evaluación — 6 columnas */}
-        <aside className="scrollbar-thin col-span-12 flex min-w-0 flex-col border-t border-hairline lg:col-span-6 lg:min-h-0 lg:overflow-x-hidden lg:overflow-y-auto lg:border-t-0 lg:border-l">
-          <div className="border-b border-hairline">
-            <AnalysisBlock
-              expression={state.analyzedInput}
-              tokens={state.tokens}
-              validation={view.validation}
-            />
-          </div>
+        {/* Panel derecho (7 columnas): pestañas arriba + bloques fijos siempre visibles abajo */}
+        <aside className="scrollbar-thin col-span-12 flex min-w-0 flex-col border-t border-hairline lg:col-span-7 lg:min-h-0 lg:overflow-x-hidden lg:overflow-y-auto lg:border-t-0 lg:border-l">
+          {/* Barra de pestañas: Analizador | Recorridos y Pila */}
+          <WorkspaceTabs
+            activeTab={state.activeTab}
+            tokenCount={state.lexical.scannedTokens.length}
+            hasAnalyzerError={hasAnalyzerError}
+            isEvaluatingOrTraversing={isEvaluatingOrTraversing}
+            onSelect={(tab) => {
+              setInspectedTokenIdx(null);
+              dispatch({ type: 'SET_TAB', tab });
+            }}
+          />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:auto-rows-min lg:content-start">
-            <div className="min-w-0 border-b border-hairline sm:border-r">
-              <TraversalsBlock
-                traversals={state.traversals}
-                activeNodeId={activeNodeId}
-                activeTraversal={view.activeTraversal}
-                visitedIds={view.traversalVisitedIds}
-                traversalRun={state.traversalRun}
-                showValues={view.finished}
-                dispatch={dispatch}
+          {/* Contenido dinámico según pestaña activa */}
+          {state.activeTab === 'analyzer' ? (
+            <div role="tabpanel" aria-label="Analizador léxico y sintáctico" className="border-b border-hairline">
+              <AnalysisBlock
+                expression={state.analyzedInput}
+                lexical={state.lexical}
+                syntax={state.syntax}
+                validation={view.validation}
+                onInspectToken={setInspectedTokenIdx}
               />
             </div>
-            <div className="min-w-0 border-b border-hairline">
-              <StackVisualizer
-                stack={view.stack}
-                step={currentStep}
-                pushedKey={pushPulse?.nodeId ?? null}
-              />
+          ) : (
+            <div
+              role="tabpanel"
+              aria-label="Recorridos recursivos y pila LIFO"
+              className="grid grid-cols-1 border-b border-hairline sm:grid-cols-2 lg:auto-rows-min lg:content-start"
+            >
+              <div className="min-w-0 border-b border-hairline sm:border-r sm:border-b-0">
+                <TraversalsBlock
+                  traversals={state.traversals}
+                  activeNodeId={activeNodeId}
+                  activeTraversal={view.activeTraversal}
+                  visitedIds={view.traversalVisitedIds}
+                  traversalRun={state.traversalRun}
+                  showValues={view.finished}
+                  dispatch={dispatch}
+                />
+              </div>
+              <div className="min-w-0">
+                <StackVisualizer
+                  stack={view.stack}
+                  step={currentStep}
+                  pushedKey={pushPulse?.nodeId ?? null}
+                />
+              </div>
             </div>
-            <div className="min-w-0 border-b border-hairline sm:col-span-2">
-              <ResultBlock
-                step={currentStep}
-                history={view.history}
-                finished={view.finished}
-              />
-            </div>
-          </div>
+          )}
 
+          {/* Bloques fijos permanentes: Resultado, Modo Tutor y Almacenamiento e Historial */}
+          <ResultBlock
+            step={currentStep}
+            history={view.history}
+            finished={view.finished}
+          />
           <TutorPanel
             history={view.history}
             current={currentStep}
@@ -127,12 +170,12 @@ export default function App() {
         </aside>
       </div>
 
-      <footer className="flex flex-wrap justify-between gap-2 border-t border-hairline px-6 py-2 font-rubik text-[11px] text-mute lg:px-10">
+      <footer className="flex flex-wrap justify-between gap-2 border-t border-hairline px-6 py-2 font-rubik text-[11px] text-mute lg:px-8">
         <span>
-          Proyecto Final · FP34 · Estructuras de Datos y Compiladores
+          Proyecto Final · FP34 · Estructuras de Datos y Compiladores · Facultad de Ingeniería
         </span>
         <span>
-          Global University · Dra. Blanca Guadalupe Estrada Rentería
+          Global University · Licencia Educativa No Comercial
         </span>
       </footer>
     </div>
@@ -153,6 +196,10 @@ function Legend() {
       </li>
       <li className={item}>
         <span className="size-2.5 rounded-full bg-brand" /> Nodo activo
+      </li>
+      <li className={item}>
+        <span className="size-2.5 rounded-full border border-dashed border-graphite bg-bone" />{' '}
+        Inspeccionado
       </li>
     </ul>
   );

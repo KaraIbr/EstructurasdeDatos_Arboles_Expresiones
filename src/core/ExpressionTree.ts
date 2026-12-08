@@ -1,4 +1,9 @@
-import { ERROR_LABELS, toExpressionError, type ExpressionError } from './errors';
+import {
+  summarizeTokenCounts,
+  type LexicalBreakdown,
+  type SyntaxBreakdown,
+} from './analysisDiagnostics';
+import { ERROR_LABELS, type ExpressionError } from './errors';
 import { formatInfo } from './format';
 import { Lexer } from './Lexer';
 import type { TreeNode } from './Node';
@@ -25,12 +30,16 @@ export interface AnalysisResult {
   readonly tree: ExpressionTree | null;
   readonly error: ExpressionError | null;
   readonly validation: ValidationReport;
+  /** Desglose detallado de la Fase 1 (Léxico): tokens escaneados, conteo y símbolo de error si aplica. */
+  readonly lexical: LexicalBreakdown;
+  /** Desglose detallado de la Fase 2 (Sintáctico): checklist de las 4 reglas y pares de paréntesis. */
+  readonly syntax: SyntaxBreakdown;
 }
 
 /**
  * Árbol Binario de Expresión.
  *
- * Encapsula el flujo:
+ * Coordina el flujo principal del proyecto:
  *   cadena → Lexer (tokens) → Parser (validación sintáctica + árbol) → recorridos
  */
 export class ExpressionTree {
@@ -44,7 +53,7 @@ export class ExpressionTree {
     this.root = root;
   }
 
-  /** Construye el árbol. Lanza `ExpressionError` si la expresión es inválida. */
+  /** Construye el árbol directamente. Lanza `ExpressionError` si la expresión es inválida. */
   static fromExpression(source: string): ExpressionTree {
     const tokens = new Lexer(source).tokenize();
     const root = new Parser(tokens).parse();
@@ -52,23 +61,69 @@ export class ExpressionTree {
   }
 
   /**
-   * Ejecuta análisis léxico y sintáctico paso a paso devolviendo siempre:
-   *  - tokens reconocidos (si la fase léxica tuvo éxito),
-   *  - árbol generado (si la fase sintáctica tuvo éxito),
-   *  - estado detallado de cada fase de validación.
+   * Ejecuta análisis léxico y sintáctico devolviendo siempre un reporte completo:
+   *  - `tokens`: tokens reconocidos (vacío si hubo error léxico, cumpliendo RF04),
+   *  - `lexical` y `syntax`: diagnósticos detallados para el panel Analizador,
+   *  - `tree`: árbol generado si ambas fases fueron válidas,
+   *  - `validation`: estado resumido por fase (Léxico, Sintáctico, Evaluación).
    * Nunca lanza excepciones no controladas.
    */
   static analyze(source: string): AnalysisResult {
-    let tokens: Token[] = [];
-    try {
-      tokens = new Lexer(source).tokenize();
-    } catch (cause) {
-      const error = toExpressionError(cause);
+    // ── Fase 1: Análisis léxico ───────────────────────────────────────
+    const lexTrace = new Lexer(source).tokenizeWithTrace();
+    const lexical: LexicalBreakdown = {
+      scannedTokens: lexTrace.tokens,
+      counts: summarizeTokenCounts(lexTrace.tokens),
+      errorItem: lexTrace.errorItem,
+    };
+
+    if (lexTrace.error) {
+      const error = lexTrace.error;
       return {
         source,
         tokens: [],
         tree: null,
         error,
+        lexical,
+        syntax: {
+          checks: [
+            {
+              id: 'not_empty',
+              title: '1. Expresión no vacía',
+              status: 'skipped',
+              summary: 'Detenido por error léxico.',
+              detail: 'El análisis sintáctico no se ejecuta hasta corregir el símbolo inválido en la fase léxica.',
+              relatedTokenIndices: [],
+            },
+            {
+              id: 'parentheses_balance',
+              title: '2. Balanceo de paréntesis (Pila)',
+              status: 'skipped',
+              summary: 'Detenido por error léxico.',
+              detail: 'Omitida por detención en Fase 1.',
+              relatedTokenIndices: [],
+            },
+            {
+              id: 'token_sequence',
+              title: '3. Secuencia válida de tokens',
+              status: 'skipped',
+              summary: 'Detenido por error léxico.',
+              detail: 'Omitida por detención en Fase 1.',
+              relatedTokenIndices: [],
+            },
+            {
+              id: 'precedence_tree',
+              title: '4. Precedencia y construcción del árbol',
+              status: 'skipped',
+              summary: 'Detenido por error léxico.',
+              detail: 'Omitida por detención en Fase 1.',
+              relatedTokenIndices: [],
+            },
+          ],
+          parenPairs: [],
+          maxParenDepth: 0,
+          rootSummary: null,
+        },
         validation: {
           lexical: { status: 'error', detail: `${ERROR_LABELS[error.code]}: ${error.message}` },
           syntax: { status: 'skipped', detail: 'Detenido por error léxico.' },
@@ -77,32 +132,23 @@ export class ExpressionTree {
       };
     }
 
+    const tokens = lexTrace.tokens;
     const lexicalOk: PhaseValidation =
       tokens.length > 0
         ? { status: 'valid', detail: `${tokens.length} token${tokens.length === 1 ? '' : 's'} reconocido${tokens.length === 1 ? '' : 's'}.` }
         : { status: 'skipped', detail: 'Sin tokens (entrada vacía).' };
 
-    try {
-      const root = new Parser(tokens).parse();
-      const tree = new ExpressionTree(source, tokens, root);
-      return {
-        source,
-        tokens,
-        tree,
-        error: null,
-        validation: {
-          lexical: lexicalOk,
-          syntax: { status: 'valid', detail: `Estructura válida (${tree.size()} nodos, altura ${tree.altura()}).` },
-          evaluation: { status: 'pending', detail: 'Lista para evaluar con pila en posorden.' },
-        },
-      };
-    } catch (cause) {
-      const error = toExpressionError(cause);
+    // ── Fase 2: Análisis sintáctico y construcción del árbol ──────────
+    const parsed = new Parser(tokens).parseWithReport();
+    if (parsed.error || !parsed.root) {
+      const error = parsed.error!;
       return {
         source,
         tokens,
         tree: null,
         error,
+        lexical,
+        syntax: parsed.breakdown,
         validation: {
           lexical: lexicalOk,
           syntax: { status: 'error', detail: `${ERROR_LABELS[error.code]}: ${error.message}` },
@@ -110,6 +156,21 @@ export class ExpressionTree {
         },
       };
     }
+
+    const tree = new ExpressionTree(source, tokens, parsed.root);
+    return {
+      source,
+      tokens,
+      tree,
+      error: null,
+      lexical,
+      syntax: parsed.breakdown,
+      validation: {
+        lexical: lexicalOk,
+        syntax: { status: 'valid', detail: `Estructura válida (${tree.size()} nodos, altura ${tree.altura()}).` },
+        evaluation: { status: 'pending', detail: 'Lista para evaluar con pila en posorden.' },
+      },
+    };
   }
 
   preorden(): TreeNode[] {
