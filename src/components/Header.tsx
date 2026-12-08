@@ -1,21 +1,32 @@
 import { Eraser, GitFork, Play } from 'lucide-react';
 import type { Dispatch } from 'react';
-import { EDGE_TEST_CASES, ERROR_LABELS, PROJECT_TEST_CASES, type TestCaseSpec } from '../core';
+import { ERROR_LABELS } from '../core';
 import type { EvaluatorAction, UiError } from '../hooks/useExpressionEvaluator';
 import logo from '../logo.png';
 import { Tooltip } from './Tooltip';
+
+const TEST_CASES: { expr: string; hint: string }[] = [
+  { expr: '5+3', hint: 'Operación sencilla' },
+  { expr: '(5+3)*2', hint: 'Agrupación explícita con paréntesis' },
+  { expr: '7+3*2', hint: 'Precedencia: × se resuelve antes que +' },
+  { expr: '((8+2)*3)-(12/4)', hint: 'Árbol profundo de varios niveles' },
+  { expr: '(18-6)/(2+1)', hint: 'División: el 1er POP es el divisor (derecho)' },
+  { expr: '9/(3-3)', hint: 'División entre cero interceptada por la lógica' },
+  { expr: '(5+3', hint: 'Paréntesis no balanceados' },
+];
+
+const NEGATIVE_CASES: { expr: string; hint: string }[] = [
+  { expr: '-5+3', hint: 'Signo al inicio: −5 es una hoja con valor negativo' },
+  { expr: '8-(-2)', hint: 'Resta de un negativo: 8 − (−2) = 10' },
+  { expr: '2*-3', hint: 'Signo después de un operador: 2 × (−3)' },
+  { expr: '-(4+2)*3', hint: 'Signo sobre un paréntesis: se representa como (−1) × (4+2)' },
+];
 
 interface HeaderProps {
   input: string;
   parseError: UiError | null;
   dispatch: Dispatch<EvaluatorAction>;
 }
-
-const PHASE_BADGE: Record<UiError['phase'], string> = {
-  LEXICAL: 'Léxico',
-  SYNTAX: 'Sintáctico',
-  EVALUATION: 'Evaluación',
-};
 
 export function Header({ input, parseError, dispatch }: HeaderProps) {
   return (
@@ -26,7 +37,7 @@ export function Header({ input, parseError, dispatch }: HeaderProps) {
           <div className="flex items-center gap-3">
             <img src={logo} alt="Global University" className="h-6 w-auto mix-blend-multiply opacity-90" />
             <span className="font-rubik text-[11px] tracking-[0.14em] whitespace-nowrap text-mute uppercase">
-              Proyecto Final · FP34
+              Parcial 02
             </span>
           </div>
           <h1 className="mt-1 font-comfortaa text-xl font-bold tracking-tight text-graphite">
@@ -44,7 +55,7 @@ export function Header({ input, parseError, dispatch }: HeaderProps) {
           >
             <Tooltip
               className="w-full"
-              content="Escribe una expresión con enteros/decimales, paréntesis () y operadores + − * / ^ %. Presiona Enter para generar el árbol."
+              content="Escribe una expresión con números (enteros o decimales), + − × ÷ y paréntesis. Presiona Enter para generar el árbol."
             >
               <label className="w-full">
                 <span className="sr-only">Expresión aritmética</span>
@@ -53,7 +64,7 @@ export function Header({ input, parseError, dispatch }: HeaderProps) {
                   onChange={(e) => dispatch({ type: 'SET_INPUT', input: e.target.value })}
                   spellCheck={false}
                   autoComplete="off"
-                  placeholder="Ej. (5 + 3) ^ 2 % 10"
+                  placeholder="Ej. (18-6)/(2+1)"
                   aria-invalid={parseError !== null}
                   className={`tabular w-full border-0 border-b bg-transparent pt-1 pb-2 font-rubik text-2xl tracking-wide text-graphite placeholder:text-mute/60 focus:outline-none ${
                     parseError ? 'border-terracotta' : 'border-graphite/40 focus:border-graphite'
@@ -66,7 +77,7 @@ export function Header({ input, parseError, dispatch }: HeaderProps) {
 
         {/* Controles primarios */}
         <div className="col-span-12 flex items-center gap-2 lg:col-span-3 lg:justify-end">
-          <Tooltip content="Ejecuta análisis léxico y sintáctico básico y construye el Árbol Binario de Expresión.">
+          <Tooltip content="Analiza la expresión (Lexer → Parser) y dibuja el Árbol Binario con sus tres recorridos.">
             <button
               type="button"
               onClick={() => dispatch({ type: 'BUILD' })}
@@ -76,7 +87,7 @@ export function Header({ input, parseError, dispatch }: HeaderProps) {
               Generar Árbol
             </button>
           </Tooltip>
-          <Tooltip content="Evalúa el árbol en Posorden con la Pila LIFO (1er POP derecho, 2do POP izquierdo) paso a paso.">
+          <Tooltip content="Recorre el árbol en Posorden usando la Pila: PUSH para operandos, dos POP + PUSH para operadores. Se reproduce paso a paso.">
             <button
               type="button"
               onClick={() => dispatch({ type: 'EVALUATE' })}
@@ -86,7 +97,7 @@ export function Header({ input, parseError, dispatch }: HeaderProps) {
               Evaluar
             </button>
           </Tooltip>
-          <Tooltip content="Limpia la expresión, el árbol, los recorridos y la pila para probar una nueva." placement="bottom-end">
+          <Tooltip content="Borra la expresión, el árbol, los recorridos y la pila." placement="bottom-end">
             <button
               type="button"
               onClick={() => dispatch({ type: 'CLEAR' })}
@@ -99,11 +110,11 @@ export function Header({ input, parseError, dispatch }: HeaderProps) {
           </Tooltip>
         </div>
 
-        {/* Mensaje de error y catálogo de casos de prueba CP01–CP14 + casos borde */}
-        <div className="col-span-12 space-y-2 lg:col-span-9 lg:col-start-4">
+        {/* Mensaje de error / casos de prueba */}
+        <div className="col-span-12 space-y-2 lg:col-span-6 lg:col-start-4">
           {parseError && <ErrorLine input={input} error={parseError} />}
-          <CaseRow label="CP01–CP14" cases={PROJECT_TEST_CASES} input={input} dispatch={dispatch} />
-          <CaseRow label="Casos borde" cases={EDGE_TEST_CASES} input={input} dispatch={dispatch} />
+          <CaseRow label="Casos de prueba" cases={TEST_CASES} input={input} dispatch={dispatch} />
+          <CaseRow label="Negativos" cases={NEGATIVE_CASES} input={input} dispatch={dispatch} />
         </div>
       </div>
     </header>
@@ -117,46 +128,37 @@ function CaseRow({
   dispatch,
 }: {
   label: string;
-  cases: readonly TestCaseSpec[];
+  cases: { expr: string; hint: string }[];
   input: string;
   dispatch: Dispatch<EvaluatorAction>;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="mr-1 w-[5.5rem] whitespace-nowrap font-comfortaa text-[11px] font-semibold text-mute">
-        {label}
-      </span>
-      {cases.map((c) => {
-        const display = c.expr === '' ? '(vacía)' : c.expr;
-        const selected = c.expr === input;
-        return (
-          <Tooltip key={c.id} content={`${c.id}: ${c.hint}. Clic para cargar.`}>
-            <button
-              type="button"
-              onClick={() => dispatch({ type: 'LOAD_EXAMPLE', input: c.expr })}
-              className={`tabular rounded border px-2 py-0.5 font-rubik text-[11px] transition-colors ${
-                selected
-                  ? 'border-graphite bg-graphite text-bone'
-                  : c.category === 'error'
-                    ? 'border-terracotta/35 text-terracotta hover:border-terracotta hover:bg-terracotta-tint/50'
-                    : 'border-hairline-strong text-graphite-soft hover:border-graphite hover:text-graphite'
-              }`}
-            >
-              <span className="mr-1 opacity-60">{c.id}</span>
-              {display}
-            </button>
-          </Tooltip>
-        );
-      })}
-    </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 w-[6.5rem] whitespace-nowrap font-comfortaa text-[11px] font-semibold text-mute">{label}</span>
+              {cases.map(({ expr, hint }) => (
+                <Tooltip key={expr} content={`${hint}. Clic para cargar y generar el árbol.`}>
+                  <button
+                    type="button"
+                    onClick={() => dispatch({ type: 'LOAD_EXAMPLE', input: expr })}
+                    className={`tabular rounded border px-2 py-0.5 font-rubik text-[12px] transition-colors ${
+                      expr === input
+                        ? 'border-graphite bg-graphite text-bone'
+                        : 'border-hairline-strong text-graphite-soft hover:border-graphite hover:text-graphite'
+                    }`}
+                  >
+                    {expr}
+                  </button>
+                </Tooltip>
+              ))}
+          </div>
   );
 }
 
 function ErrorLine({ input, error }: { input: string; error: UiError }) {
   return (
-    <div role="alert" className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[13px]">
+    <div role="alert" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]">
       <span className="rounded bg-terracotta-tint px-2 py-0.5 font-comfortaa text-[11px] font-bold text-terracotta">
-        {PHASE_BADGE[error.phase]} · {ERROR_LABELS[error.code]}
+        {ERROR_LABELS[error.code]}
       </span>
       <span className="text-terracotta">{error.message}</span>
       {error.position !== null && input.length > 0 && (

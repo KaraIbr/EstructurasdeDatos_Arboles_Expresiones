@@ -1,5 +1,4 @@
 import type { TreeNode } from './Node';
-import { isOperatorSymbol, OPERATOR_TABLE } from './operators';
 
 /**
  * Recorridos recursivos clásicos de un árbol binario.
@@ -33,41 +32,7 @@ export function posorden(nodo: TreeNode | null, visita: TreeNode[] = []): TreeNo
   return visita;
 }
 
-/**
- * Inorden con la agrupación mínima necesaria según precedencia y asociatividad.
- * Ejemplo oficial (Sección 6.1): para `(5 + 3) ^ 2 % 10` devuelve `(5 + 3) ^ 2 % 10`.
- */
-export function inordenConAgrupacion(nodo: TreeNode | null, format: (n: TreeNode) => string): string {
-  if (nodo === null) return '';
-  if (nodo.isLeaf()) {
-    const texto = format(nodo);
-    return typeof nodo.info === 'number' && nodo.info < 0 ? `(${texto})` : texto;
-  }
-
-  const parentOp =
-    typeof nodo.info === 'string' && isOperatorSymbol(nodo.info) ? OPERATOR_TABLE[nodo.info] : null;
-
-  const formatChild = (child: TreeNode | null, side: 'left' | 'right'): string => {
-    if (child === null) return '';
-    const inner = inordenConAgrupacion(child, format);
-    if (!parentOp || child.isLeaf() || typeof child.info !== 'string' || !isOperatorSymbol(child.info)) {
-      return inner;
-    }
-    const childOp = OPERATOR_TABLE[child.info];
-    const needsParens =
-      childOp.precedence < parentOp.precedence ||
-      (childOp.precedence === parentOp.precedence &&
-        ((side === 'right' &&
-          parentOp.associativity === 'left' &&
-          (parentOp.symbol === '-' || parentOp.symbol === '/' || parentOp.symbol === '%')) ||
-          (side === 'left' && parentOp.associativity === 'right')));
-    return needsParens ? `(${inner})` : inner;
-  };
-
-  return `${formatChild(nodo.izq, 'left')} ${format(nodo)} ${formatChild(nodo.der, 'right')}`;
-}
-
-/** Inorden totalmente parentizado: hace explícita cada subexpresión del árbol. */
+/** Inorden totalmente parentizado: hace explícita la agrupación del árbol. */
 export function inordenParentizado(nodo: TreeNode | null, format: (n: TreeNode) => string): string {
   if (nodo === null) return '';
   if (nodo.isLeaf()) {

@@ -2,7 +2,6 @@ import { ERROR_LABELS } from './errors';
 import type { EvaluationTrace } from './evaluator';
 import type { ExpressionTree } from './ExpressionTree';
 import { formatInfo, formatNumber } from './format';
-import type { NodeInfo } from './Node';
 
 /**
  * Registro plano de una evaluación: guarda únicamente la entrada (input)
@@ -27,7 +26,7 @@ export function createHistoryRecord(
   trace: EvaluationTrace,
   now: Date = new Date(),
 ): HistoryRecord {
-  const seq = (nodes: { info: NodeInfo }[]) =>
+  const seq = (nodes: { info: number | '+' | '-' | '*' | '/' }[]) =>
     nodes.map((n) => formatInfo(n.info)).join(' ');
 
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -52,8 +51,8 @@ export function createHistoryRecord(
 export function formatHistoryTxt(records: readonly HistoryRecord[]): string {
   const lines: string[] = [
     '================================================================',
-    'HISTORIAL DE EVALUACIONES — PROYECTO FINAL (ÁRBOL DE EXPRESIÓN Y PILA)',
-    'Global University · Estructuras de Datos y Compiladores (FP34)',
+    'HISTORIAL DE EVALUACIONES — ÁRBOL DE EXPRESIÓN Y PILA',
+    'Global University · Estructuras de Datos y Compiladores',
     `Total de registros: ${records.length}`,
     '================================================================',
     '',

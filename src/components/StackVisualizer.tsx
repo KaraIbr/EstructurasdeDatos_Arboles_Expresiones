@@ -9,6 +9,7 @@ interface StackVisualizerProps {
   pushedKey: string | null;
 }
 
+// Colores de animación (equivalentes a los tokens del tema).
 const BRAND = 'rgba(18, 161, 95, 1)';
 const TOP_BG = 'rgba(235, 230, 218, 1)';
 const REST_BG = 'rgba(235, 230, 218, 0)';
@@ -24,20 +25,18 @@ function operationTag(step: EvaluationStep | null): string {
     case 'APPLY_OPERATOR':
       return 'POP · POP · PUSH';
     case 'RESULT':
-      return 'TOP / PEEK';
+      return 'TOP';
     case 'ERROR':
-      return 'ERROR';
+      return 'POP · POP · ✕';
   }
 }
 
 /**
  * Contenedor vertical abierto por arriba: los elementos entran (PUSH) y
- * salen (POP) por el extremo superior. Expone explícitamente TOP e IsEmpty.
+ * salen (POP) por el extremo superior. El marcador TOP sigue al tope.
  */
 export function StackVisualizer({ stack, step, pushedKey }: StackVisualizerProps) {
   const fromTop = [...stack].reverse();
-  const isEmpty = stack.length === 0;
-  const topEntry = stack[stack.length - 1] ?? null;
 
   return (
     <Section
@@ -49,16 +48,6 @@ export function StackVisualizer({ stack, step, pushedKey }: StackVisualizerProps
         </span>
       }
     >
-      {/* Estado explícito de las operaciones TOP/PEEK e IsEmpty */}
-      <div className="mb-3 flex flex-wrap items-center gap-2 font-rubik text-[11px]">
-        <span className="tabular rounded border border-hairline-strong bg-bone-deep px-2 py-0.5 text-graphite">
-          TOP: <strong>{topEntry ? formatNumber(topEntry.value) : 'null'}</strong>
-        </span>
-        <span className="tabular rounded border border-hairline px-2 py-0.5 text-graphite-soft">
-          IsEmpty(): <strong>{isEmpty ? 'true' : 'false'}</strong>
-        </span>
-      </div>
-
       <div className="flex items-end gap-3">
         {/* Columna del marcador TOP */}
         <div className="flex w-14 flex-col justify-end pb-px" aria-hidden>
@@ -119,10 +108,8 @@ export function StackVisualizer({ stack, step, pushedKey }: StackVisualizerProps
               );
             })}
           </AnimatePresence>
-          {isEmpty && (
-            <p className="absolute inset-x-0 bottom-3 text-center font-rubik text-[12px] text-mute">
-              pila vacía (IsEmpty = true)
-            </p>
+          {stack.length === 0 && (
+            <p className="absolute inset-x-0 bottom-3 text-center font-rubik text-[12px] text-mute">pila vacía</p>
           )}
         </div>
       </div>
