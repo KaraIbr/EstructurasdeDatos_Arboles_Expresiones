@@ -1,0 +1,1162 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analizador de Operaciones Aritméticas · Proyecto Final FP34</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Rubik:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bone: #f4f1ea;
+      --bone-deep: #ebe6da;
+      --graphite: #1e2321;
+      --graphite-soft: #3d4441;
+      --mute: #6d726c;
+      --brand: #12a15f;
+      --brand-soft: rgba(18, 161, 95, 0.12);
+      --operator: #4e837e;
+      --operator-tint: #dbe7e3;
+      --terracotta: #b1614a;
+      --terracotta-tint: #f0dcd2;
+      --hairline: rgba(30, 35, 33, 0.13);
+      --hairline-strong: rgba(30, 35, 33, 0.25);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--bone-deep);
+      color: var(--graphite);
+      font-family: 'Rubik', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    .deck {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+
+    .slide {
+      display: none;
+      width: min(1180px, 96vw);
+      height: min(690px, 89vh);
+      background: var(--bone);
+      border: 1px solid var(--hairline-strong);
+      border-radius: 14px;
+      padding: 40px 52px 48px;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+    .slide.active { display: flex; animation: fadeIn 0.22s ease-out; }
+    .slide.cover { background: var(--bone); justify-content: space-between; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .eyebrow {
+      font-size: 11.5px;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--operator);
+      margin-bottom: 5px;
+    }
+
+    h1 {
+      font-family: 'Comfortaa', system-ui, sans-serif;
+      font-size: clamp(32px, 4.1vw, 46px);
+      line-height: 1.15;
+      font-weight: 700;
+      color: var(--graphite);
+    }
+
+    h2 {
+      font-family: 'Comfortaa', system-ui, sans-serif;
+      font-size: clamp(21px, 2.5vw, 30px);
+      line-height: 1.2;
+      font-weight: 700;
+      color: var(--graphite);
+    }
+
+    h3 {
+      font-family: 'Comfortaa', system-ui, sans-serif;
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--graphite);
+      margin-bottom: 7px;
+    }
+
+    .subtitle {
+      font-size: 15px;
+      line-height: 1.48;
+      color: var(--graphite-soft);
+      margin-top: 6px;
+      max-width: 82ch;
+    }
+
+    .body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 16px;
+      margin: 14px 0 8px;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: stretch; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: stretch; }
+    .grid-57 { display: grid; grid-template-columns: 5fr 7fr; gap: 24px; align-items: center; }
+
+    .card {
+      background: var(--bone-deep);
+      border: 1px solid var(--hairline);
+      border-radius: 10px;
+      padding: 15px 18px;
+    }
+    .card.light { background: var(--bone); }
+    .card.accent { border-color: rgba(18, 161, 95, 0.45); background: var(--brand-soft); }
+    .card.warn { border-color: rgba(177, 97, 74, 0.45); background: var(--terracotta-tint); }
+
+    ul.clean { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    ul.clean li {
+      position: relative;
+      padding-left: 16px;
+      font-size: 13.8px;
+      line-height: 1.44;
+      color: var(--graphite-soft);
+    }
+    ul.clean li::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 7px;
+      width: 6.5px;
+      height: 6.5px;
+      border-radius: 50%;
+      background: var(--brand);
+    }
+    ul.clean li strong { color: var(--graphite); font-weight: 500; }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .code-box {
+      background: var(--graphite);
+      color: var(--bone);
+      border-radius: 10px;
+      padding: 13px 16px;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 12px;
+      line-height: 1.52;
+      overflow-x: auto;
+    }
+    .code-box .k { color: #8cc7c0; }
+    .code-box .g { color: #6ce0a8; }
+    .code-box .s { color: #e8be84; }
+    .code-box .c { color: #9ea49f; }
+
+    .file-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 7px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(244, 241, 234, 0.14);
+      font-size: 11px;
+    }
+    .file-path { color: #8cc7c0; font-weight: 600; }
+    .file-lines { color: #9ea49f; }
+
+    .note {
+      font-size: 12.4px;
+      line-height: 1.44;
+      color: var(--graphite-soft);
+      margin-top: 8px;
+      padding-left: 10px;
+      border-left: 2px solid var(--brand);
+    }
+    .note strong { color: var(--graphite); font-weight: 500; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--hairline);
+    }
+    th {
+      font-family: 'Comfortaa', system-ui, sans-serif;
+      font-size: 10.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--mute);
+      background: var(--bone-deep);
+    }
+    td { color: var(--graphite-soft); }
+    td strong { color: var(--graphite); font-weight: 500; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--hairline-strong);
+      font-size: 11.5px;
+      font-weight: 500;
+      background: var(--bone-deep);
+      color: var(--graphite);
+    }
+    .badge.brand { border-color: rgba(18, 161, 95, 0.45); background: var(--brand-soft); color: #0b7343; }
+    .badge.op { border-color: rgba(78, 131, 126, 0.45); background: var(--operator-tint); color: var(--operator); }
+    .badge.err { border-color: rgba(177, 97, 74, 0.45); background: var(--terracotta-tint); color: var(--terracotta); }
+
+    .flow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .flow-step {
+      flex: 1;
+      background: var(--bone-deep);
+      border: 1px solid var(--hairline-strong);
+      border-radius: 10px;
+      padding: 13px 11px;
+      text-align: center;
+    }
+    .flow-step.hi { border-color: var(--brand); background: var(--brand-soft); }
+    .flow-step .num {
+      font-family: 'Comfortaa', system-ui, sans-serif;
+      font-size: 10.5px;
+      color: var(--operator);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .flow-step .lbl {
+      font-family: 'Comfortaa', system-ui, sans-serif;
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--graphite);
+      margin-top: 4px;
+    }
+    .flow-step .sub { font-size: 11.5px; color: var(--mute); margin-top: 3px; }
+    .arrow { font-size: 19px; color: var(--mute); font-weight: 300; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--hairline-strong);
+      background: var(--bone);
+      font-size: 12px;
+    }
+    .chip.op { border-color: rgba(78, 131, 126, 0.5); background: var(--operator-tint); color: var(--operator); }
+    .chip.par { background: var(--bone-deep); color: var(--graphite-soft); }
+    .chip.err { border-color: var(--terracotta); background: var(--terracotta-tint); color: var(--terracotta); }
+    .chip small { font-size: 10px; opacity: 0.72; }
+
+    .slide-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid var(--hairline);
+      padding-top: 10px;
+      font-size: 11px;
+      color: var(--mute);
+    }
+
+    .progress {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      height: 3px;
+      background: var(--brand);
+      transition: width 0.25s ease;
+    }
+
+    .controls {
+      position: fixed;
+      right: 26px;
+      bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 30;
+    }
+    .controls button {
+      border: 1px solid var(--hairline-strong);
+      background: var(--bone);
+      color: var(--graphite);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-family: 'Comfortaa', system-ui, sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .controls button:hover { background: var(--bone-deep); border-color: var(--graphite); }
+    .controls .counter {
+      font-size: 12px;
+      color: var(--mute);
+      padding: 0 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cover-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--hairline);
+      padding-bottom: 16px;
+    }
+    .cover-logo { height: 34px; width: auto; mix-blend-mode: multiply; }
+    .cover-meta {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px 28px;
+      border-top: 1px solid var(--hairline);
+      padding-top: 16px;
+      font-size: 14px;
+    }
+    .cover-meta span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--mute); margin-bottom: 2px; }
+    .cover-meta strong { color: var(--graphite); font-weight: 500; }
+
+    @media (max-width: 860px) {
+      .slide { padding: 22px 20px 34px; height: auto; min-height: 82vh; overflow-y: auto; }
+      .grid-2, .grid-3, .grid-57 { grid-template-columns: 1fr; }
+      .flow { flex-direction: column; }
+      .arrow { transform: rotate(90deg); }
+    }
+
+    @media print {
+      body { overflow: visible; background: var(--bone); }
+      .deck { display: block; padding: 0; height: auto; }
+      .slide {
+        display: flex !important;
+        width: 100%;
+        height: 100vh;
+        border: none;
+        border-radius: 0;
+        page-break-after: always;
+      }
+      .controls { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="deck" aria-live="polite">
+
+    <!-- SLIDE 1: PORTADA -->
+    <section class="slide cover active">
+      <div class="cover-top">
+        <div style="display:flex;align-items:center;gap:14px;">
+          <img src="../img/logo_global_university.png" alt="Global University" class="cover-logo" onerror="this.style.display='none'" />
+          <div>
+            <div class="eyebrow" style="margin:0;">Global University · Facultad de Ingeniería</div>
+            <div style="font-size:13px;color:var(--mute);">Estructuras de Datos y Compiladores · Clave FP34</div>
+          </div>
+        </div>
+        <span class="badge brand">Proyecto Final · Parcial 3</span>
+      </div>
+
+      <div style="margin:auto 0;">
+        <div class="eyebrow">Unidad 6 · Introducción a los Compiladores (Louden, Caps. 1 y 3)</div>
+        <h1>Analizador de Operaciones Aritméticas</h1>
+        <p class="subtitle">
+          Evolución del proyecto del Parcial 2 integrando análisis léxico, análisis sintáctico basado en gramática EBNF,
+          Árbol Sintáctico Abstracto binario (AST), recorridos recursivos y evaluación con Pila LIFO real.
+        </p>
+        <div style="margin-top:18px;display:flex;flex-wrap:wrap;gap:10px;">
+          <span class="badge op">Operadores: + − * / ^ % ( )</span>
+          <span class="badge">Sin eval() ni librerías matemáticas</span>
+          <span class="badge">Licencia Educativa No Comercial</span>
+        </div>
+      </div>
+
+      <div class="cover-meta">
+        <div><span>Estudiante</span><strong>Karina Patricia Ibarra Morales</strong></div>
+        <div><span>Docente</span><strong>Dra. Blanca Guadalupe Estrada Rentería</strong></div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: EVOLUCION DEL PROYECTO -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">1 · Evolución del Proyecto</div>
+        <h2>De Parcial 2 al Proyecto Final (FP34)</h2>
+        <p class="subtitle">
+          Se conservó la base de árboles binarios y pilas del Parcial 2 y se añadieron las fases iniciales de análisis de compiladores.
+        </p>
+      </div>
+
+      <div class="body">
+        <div class="grid-2">
+          <div class="card">
+            <h3>Base reutilizada (Parcial 2)</h3>
+            <ul class="clean">
+              <li><strong>Árbol Binario dinámico</strong> (<span class="mono">Node.ts</span>) y visualización SVG (<span class="mono">TreeCanvas.tsx</span>).</li>
+              <li><strong>Recorridos recursivos</strong> Preorden, Inorden y Posorden (<span class="mono">traversals.ts</span>).</li>
+              <li><strong>Pila LIFO real</strong> con lista enlazada (<span class="mono">Stack.ts</span>) y Modo Tutor paso a paso.</li>
+              <li><strong>Historial exportable</strong> a <span class="mono">.txt</span> y diseño nórdico.</li>
+            </ul>
+          </div>
+
+          <div class="card accent">
+            <h3>Incorporaciones del Parcial 3</h3>
+            <ul class="clean">
+              <li><strong>Diccionario de operadores</strong> (<span class="mono">operators.ts</span>): potencia <span class="mono">^</span> (derecha→izquierda) y módulo <span class="mono">%</span>.</li>
+              <li><strong>Análisis Léxico diferenciado</strong> (<span class="mono">Lexer.ts</span>): tokens por operador, detención inmediata (<span class="mono">RF04</span>) y símbolos largos (<span class="mono">**</span>).</li>
+              <li><strong>Análisis Sintáctico en 4 reglas</strong> (<span class="mono">Parser.ts</span>) y diagnóstico bajo demanda (<span class="mono">analysisDiagnostics.ts</span>).</li>
+              <li><strong>Interfaz por pestañas</strong> (<span class="mono">Analizador</span> | <span class="mono">Recorridos y Pila</span>), micro-inspector, vista <span class="mono">Chips | Tabla</span> y <strong>21 pruebas</strong>.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Analizador de Operaciones Aritméticas · FP34</span>
+        <span>02 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: FASES DEL COMPILADOR Y ARQUITECTURA -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">2 · Marco Teórico (Louden, Cap. 1)</div>
+        <h2>Fases de Análisis y Separación Front / Back</h2>
+        <p class="subtitle">
+          El proyecto implementa el <strong>Front-End de análisis</strong> de un compilador conectado a un <strong>evaluador directo por pila</strong>, sin <span class="mono">eval()</span>.
+        </p>
+      </div>
+
+      <div class="body">
+        <div class="flow">
+          <div class="flow-step">
+            <div class="num">Entrada</div>
+            <div class="lbl mono">(5 + 3) ^ 2 % 10</div>
+            <div class="sub">Cadena fuente</div>
+          </div>
+          <span class="arrow">→</span>
+          <div class="flow-step hi">
+            <div class="num">Fase 1</div>
+            <div class="lbl">Análisis Léxico</div>
+            <div class="sub">Lexer → Tokens</div>
+          </div>
+          <span class="arrow">→</span>
+          <div class="flow-step hi">
+            <div class="num">Fase 2</div>
+            <div class="lbl">Análisis Sintáctico</div>
+            <div class="sub">Parser → AST</div>
+          </div>
+          <span class="arrow">→</span>
+          <div class="flow-step">
+            <div class="num">Fase 3</div>
+            <div class="lbl">Recorridos</div>
+            <div class="sub">Pre · In · Posorden</div>
+          </div>
+          <span class="arrow">→</span>
+          <div class="flow-step hi">
+            <div class="num">Fase 4</div>
+            <div class="lbl">Pila LIFO</div>
+            <div class="sub">Resultado = 4</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card light">
+            <h3>Separación estricta Front / Back</h3>
+            <ul class="clean">
+              <li><strong>Back lógico (<span class="mono">src/core/</span>):</strong> TypeScript puro, sin React ni DOM; probado en Node con Vitest.</li>
+              <li><strong>Puente (<span class="mono">hooks/</span> y <span class="mono">lib/</span>):</strong> estado de React, coordenadas SVG y adaptador de <span class="mono">localStorage</span>.</li>
+              <li><strong>Front visual (<span class="mono">components/</span>):</strong> interfaz nórdica; únicamente dibuja resultados.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Fases fuera de alcance (FP34)</h3>
+            <ul class="clean">
+              <li>Tabla de símbolos (Hash O(1)) y tabla de literales para variables.</li>
+              <li>Análisis semántico de tipos múltiples y declaraciones (TINY).</li>
+              <li>Generación de código intermedio, optimización y código objeto.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Analizador de Operaciones Aritméticas · FP34</span>
+        <span>03 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: MAPA DEL NUCLEO (TABLA GUIA DE ARCHIVOS) -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">3 · Arquitectura del Núcleo (<span class="mono">src/core/</span>)</div>
+        <h2>Mapa de Módulos y Puntos de Extensión</h2>
+        <p class="subtitle">
+          Cada fase vive aislada en su propio módulo para facilitar lectura, pruebas y ajustes directos en tiempo real.
+        </p>
+      </div>
+
+      <div class="body">
+        <table>
+          <thead>
+            <tr><th>Módulo</th><th>Responsabilidad</th><th>Si queremos cambiar o extender…</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="mono"><strong>operators.ts</strong></td>
+              <td>Diccionario <span class="mono">OPERATOR_TABLE</span>, precedencia, asociatividad y cálculo.</td>
+              <td>Cambiar <span class="mono">^</span> por <span class="mono">**</span>, desactivar <span class="mono">%</span>, ajustar prioridad o renombrar tokens.</td>
+            </tr>
+            <tr>
+              <td class="mono"><strong>Lexer.ts</strong></td>
+              <td>Escáner carácter por carácter, números y detección de símbolos inválidos.</td>
+              <td>Ajustar lectura de decimales o reglas del alfabeto permitido.</td>
+            </tr>
+            <tr>
+              <td class="mono"><strong>Parser.ts</strong></td>
+              <td>Balanceo <span class="mono">( )</span> con pila, reglas de secuencia y armado del AST.</td>
+              <td>Agregar/modificar validaciones sintácticas o signos unarios.</td>
+            </tr>
+            <tr>
+              <td class="mono"><strong>analysisDiagnostics.ts</strong></td>
+              <td>Explicaciones bajo demanda (<span class="mono">describeToken</span>) y resumen de fases.</td>
+              <td>Personalizar descripciones del inspector (hereda de <span class="mono">operators.ts</span>).</td>
+            </tr>
+            <tr>
+              <td class="mono"><strong>Node.ts · Stack.ts</strong></td>
+              <td>Nodos del árbol binario (<span class="mono">tokenIndex</span>) y pila LIFO enlazada en O(1).</td>
+              <td>Extender atributos del nodo o instrumentar operaciones de pila.</td>
+            </tr>
+            <tr>
+              <td class="mono"><strong>traversals.ts · evaluator.ts</strong></td>
+              <td>Pre/In/Posorden, agrupación mínima y evaluación controlada en Posorden.</td>
+              <td>Cambiar formato de agrupación o validaciones matemáticas (<span class="mono">/ 0</span>, <span class="mono">% 0</span>).</td>
+            </tr>
+            <tr>
+              <td class="mono"><strong>errors.ts · ExpressionTree.ts</strong></td>
+              <td>Catálogo de errores por fase y fachada que encadena Léxico → Sintáctico.</td>
+              <td>Modificar mensajes de error o agregar un nuevo código de fallo.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="slide-foot">
+        <span>Analizador de Operaciones Aritméticas · FP34</span>
+        <span>04 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: FASE 1 ANALISIS LEXICO -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">4 · Fase 1 — Análisis Léxico</div>
+        <h2>Lexema vs. Token y Detención Inmediata (RF04)</h2>
+      </div>
+
+      <div class="body">
+        <div class="card light" style="padding:13px 16px;">
+          <div style="font-size:12px;color:var(--mute);margin-bottom:8px;">
+            Tokenización de <strong class="mono" style="color:var(--graphite);">(5 + 3) ^ 2 % 10</strong> → 9 tokens diferenciados (espacios ignorados)
+          </div>
+          <div class="chips mono">
+            <span class="chip par"><small>1</small><strong>(</strong><small>PARÉNTESIS_APERTURA</small></span>
+            <span class="chip"><small>2</small><strong>5</strong><small>NÚMERO</small></span>
+            <span class="chip op"><small>3</small><strong>+</strong><small>SUMA</small></span>
+            <span class="chip"><small>4</small><strong>3</strong><small>NÚMERO</small></span>
+            <span class="chip par"><small>5</small><strong>)</strong><small>PARÉNTESIS_CIERRE</small></span>
+            <span class="chip op"><small>6</small><strong>^</strong><small>POTENCIA</small></span>
+            <span class="chip"><small>7</small><strong>2</strong><small>NÚMERO</small></span>
+            <span class="chip op"><small>8</small><strong>%</strong><small>MÓDULO</small></span>
+            <span class="chip"><small>9</small><strong>10</strong><small>NÚMERO</small></span>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>Conceptos de Louden aplicados</h3>
+            <ul class="clean">
+              <li><strong>Lexema:</strong> caracteres exactos leídos (<span class="mono">"10"</span>, <span class="mono">"^"</span>).</li>
+              <li><strong>Patrón:</strong> regla de dígitos/decimal y tabla de operadores activos.</li>
+              <li><strong>Token:</strong> categoría clasificada (<span class="mono">NÚMERO</span>, <span class="mono">POTENCIA</span>, <span class="mono">MÓDULO</span>).</li>
+              <li><strong>Coincidencia más larga:</strong> evalúa primero símbolos largos (soporta <span class="mono">**</span>).</li>
+            </ul>
+          </div>
+
+          <div class="card warn">
+            <h3 style="color:var(--terracotta);">Error léxico · CP10 (<span class="mono">5 @ 3</span>)</h3>
+            <div class="chips mono" style="margin:8px 0 10px;">
+              <span class="chip"><small>1</small><strong>5</strong><small>NÚMERO</small></span>
+              <span class="chip err"><small>✕</small><strong>@</strong><small>ERROR LÉXICO (col. 3)</small></span>
+            </div>
+            <p style="font-size:13.2px;line-height:1.48;color:var(--graphite-soft);">
+              Igual que <span class="mono">@</span> fuera de comentarios en TINY, un símbolo fuera del alfabeto permitido
+              <strong>detiene de inmediato el flujo</strong>: no se ejecuta sintáctico ni evaluación.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Analizador de Operaciones Aritméticas · FP34</span>
+        <span>05 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: DICCIONARIO DE OPERADORES Y ESCANER LEXICO -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">5 · Implementación — Fase 1</div>
+        <h2>Diccionario de Operadores y Escáner Léxico</h2>
+      </div>
+
+      <div class="body">
+        <div class="grid-2">
+          <div>
+            <div class="code-box">
+              <div class="file-bar">
+                <span class="file-path">src/core/operators.ts</span>
+                <span class="file-lines">L99–L129 · OPERATOR_TABLE</span>
+              </div>
+              <div><span class="s">'%'</span>: { inputSymbol: <span class="s">'%'</span>, enabled: <span class="g">true</span>,</div>
+              <div>&nbsp;&nbsp;tokenName: <span class="s">'MÓDULO'</span>, precedence: <span class="g">2</span>, associativity: <span class="s">'left'</span>,</div>
+              <div>&nbsp;&nbsp;evaluate: (izq, der) =&gt; { <span class="k">if</span> (der === 0) <span class="k">throw</span> MODULO_BY_ZERO; <span class="k">return</span> izq % der; } },</div>
+              <div><span class="s">'^'</span>: { inputSymbol: <span class="s">'^'</span>, enabled: <span class="g">true</span>,</div>
+              <div>&nbsp;&nbsp;tokenName: <span class="s">'POTENCIA'</span>, precedence: <span class="g">3</span>, associativity: <span class="s">'right'</span>,</div>
+              <div>&nbsp;&nbsp;evaluate: (izq, der) =&gt; izq ** der },</div>
+            </div>
+            <p class="note">
+              <strong>Ajuste directo del diccionario:</strong> cambiar <span class="mono">inputSymbol</span> (<span class="mono">'^' → '**'</span>), apagar un operador (<span class="mono">enabled: false</span>) o variar <span class="mono">precedence</span> actualiza todo el analizador al instante.
+            </p>
+          </div>
+
+          <div>
+            <div class="code-box">
+              <div class="file-bar">
+                <span class="file-path">src/core/Lexer.ts</span>
+                <span class="file-lines">L67–L142 · tokenizeWithTrace()</span>
+              </div>
+              <div><span class="k">while</span> (<span class="k">this</span>.position &lt; <span class="k">this</span>.source.length) {</div>
+              <div>&nbsp;&nbsp;<span class="k">if</span> (isWhitespace(ch)) { <span class="k">this</span>.position++; <span class="k">continue</span>; }</div>
+              <div>&nbsp;&nbsp;<span class="k">if</span> (isDigit(ch) || ch === <span class="s">'.'</span>) tokens.push(<span class="k">this</span>.readNumber());</div>
+              <div>&nbsp;&nbsp;<span class="k">const</span> matchedOp = <span class="k">this</span>.matchOperator(enabledOps);</div>
+              <div>&nbsp;&nbsp;<span class="k">if</span> (matchedOp) tokens.push({ type: <span class="s">'OPERATOR'</span>, tokenName: matchedOp.tokenName, ... });</div>
+              <div>&nbsp;&nbsp;<span class="c">// Símbolo ajeno al alfabeto → detención inmediata</span></div>
+              <div>&nbsp;&nbsp;<span class="k">return</span> { tokens, error: <span class="k">new</span> ExpressionError(<span class="s">'INVALID_CHARACTER'</span>, ...) };</div>
+              <div>}</div>
+            </div>
+            <p class="note">
+              <strong>Lectura y corte temprano:</strong> escanea en una pasada O(n), aplica coincidencia más larga en <span class="mono">matchOperator()</span> y registra el carácter exacto que detuvo el análisis.
+            </p>
+          </div>
+        </div>
+
+        <div class="card light" style="padding:10px 16px;">
+          <span style="font-size:12.8px;color:var(--graphite-soft);">
+            <strong class="mono" style="color:var(--operator);">src/core/analysisDiagnostics.ts (L116–L160):</strong>
+            <span class="mono">describeToken()</span> genera la explicación pedagógica bajo demanda leyendo <span class="mono">OPERATOR_TABLE</span>, manteniendo cada objeto <span class="mono">Token</span> liviano.
+          </span>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Analizador de Operaciones Aritméticas · FP34</span>
+        <span>06 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: GRAMATICA FORMAL BNF Y EBNF -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">6 · Fase 2 — Gramáticas Formales (Louden, Cap. 3)</div>
+        <h2>Definición Formal G = (T, N, P, S), BNF y EBNF</h2>
+      </div>
+
+      <div class="body">
+        <div class="grid-2">
+          <div class="code-box" style="font-size:13.2px;line-height:1.62;">
+            <div class="c">// Gramática EBNF no ambigua del proyecto</div>
+            <div><span class="k">exp</span>    ::= <span class="k">term</span>   { (<span class="g">"+"</span> | <span class="g">"-"</span>) <span class="k">term</span> }</div>
+            <div><span class="k">term</span>   ::= <span class="k">pot</span>    { (<span class="g">"*"</span> | <span class="g">"/"</span> | <span class="g">"%"</span>) <span class="k">pot</span> }</div>
+            <div><span class="k">pot</span>    ::= <span class="k">factor</span> [ <span class="g">"^"</span> <span class="k">pot</span> ]</div>
+            <div><span class="k">factor</span> ::= <span class="g">NÚMERO</span> | <span class="g">"("</span> <span class="k">exp</span> <span class="g">")"</span></div>
+            <br />
+            <div class="c">// Cuádrupla formal G = (T, N, P, S)</div>
+            <div><span class="k">T</span> = { NÚMERO, +, -, *, /, ^, %, (, ) }</div>
+            <div><span class="k">N</span> = { exp, term, pot, factor } · <span class="k">S</span> = exp</div>
+          </div>
+
+          <div class="card light">
+            <h3>Propiedades clave (Louden)</h3>
+            <ul class="clean">
+              <li><strong>Sin ambigüedad:</strong> cada cadena válida produce un único árbol gracias a los 4 niveles de precedencia.</li>
+              <li><strong>Asociatividad izquierda (<span class="mono">+ - * / %</span>):</strong> modelada con <span class="mono">{ op siguiente }</span> (equivale a recursividad izquierda BNF <span class="mono">exp → exp op term | term</span>).</li>
+              <li><strong>Asociatividad derecha (<span class="mono">^</span>):</strong> recursividad por la derecha <span class="mono">[ "^" pot ]</span> → <span class="mono">2 ^ 3 ^ 2 = 2 ^ (3 ^ 2) = 512</span>.</li>
+              <li><strong>4 verificaciones en <span class="mono">Parser.ts</span>:</strong> no vacía, balanceo con Pila, secuencia contigua y construcción del AST.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Analizador de Operaciones Aritméticas · FP34</span>
+        <span>07 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: VALIDACION CON PILA Y CONSTRUCCION DEL AST -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">7 · Implementación — Fase 2</div>
+        <h2>Validación con Pila y Construcción del AST</h2>
+      </div>
+
+      <div class="body">
+        <div class="grid-2">
+          <div>
+            <div class="code-box">
+              <div class="file-bar">
+                <span class="file-path">src/core/Parser.ts</span>
+                <span class="file-lines">L247–L285 · assertBalancedParentheses()</span>
+              </div>
+              <div><span class="k">const</span> aperturas = <span class="k">new</span> Stack&lt;OpenParenEntry&gt;();</div>
+              <div><span class="k">for</span> (<span class="k">let</span> i = 0; i &lt; <span class="k">this</span>.tokens.length; i++) {</div>
+              <div>&nbsp;&nbsp;<span class="k">if</span> (token.type === <span class="s">'LPAREN'</span>) aperturas.push({ position, tokenIndex: i });</div>
+              <div>&nbsp;&nbsp;<span class="k">else if</span> (token.type === <span class="s">'RPAREN'</span>) {</div>
+              <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="k">if</span> (aperturas.isEmpty()) <span class="k">throw</span> UNBALANCED_PARENTHESES;</div>
+              <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="k">const</span> open = aperturas.pop(); <span class="c">// empareja (col A ↔ col B)</span></div>
+              <div>&nbsp;&nbsp;}</div>
+              <div>}</div>
+              <div><span class="k">if</span> (aperturas.top() !== <span class="k">null</span>) <span class="k">throw</span> UNBALANCED_PARENTHESES;</div>
+            </div>
+            <p class="note">
+              <strong>Balanceo con estructura propia:</strong> reutiliza <span class="mono">Stack</span> para validar profundidad y detectar paréntesis sin pareja (<span class="mono">CP12: (5 + 3</span>).
+            </p>
+          </div>
+
+          <div>
+            <div class="code-box">
+              <div class="file-bar">
+                <span class="file-path">src/core/Parser.ts</span>
+                <span class="file-lines">L384–L403 · parsePrecedence()</span>
+              </div>
+              <div><span class="k">private</span> parsePrecedence(minPrecedence: number): TreeNode {</div>
+              <div>&nbsp;&nbsp;<span class="k">let</span> izq = <span class="k">this</span>.parsePrimary();</div>
+              <div>&nbsp;&nbsp;<span class="k">while</span> (<span class="g">true</span>) {</div>
+              <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="k">const</span> spec = OPERATOR_TABLE[opKey];</div>
+              <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="k">if</span> (spec.precedence &lt; minPrecedence) <span class="k">break</span>;</div>
+              <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="k">const</span> nextMin = spec.associativity === <span class="s">'right'</span></div>
+              <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;? spec.precedence : spec.precedence + 1;</div>
+              <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="k">const</span> der = <span class="k">this</span>.parsePrecedence(nextMin);</div>
+              <div>&nbsp;&nbsp;&nbsp;&nbsp;izq = <span class="k">this</span>.createNode(spec.symbol, izq, der, <span class="g">false</span>, opIdx);</div>
+              <div>&nbsp;&nbsp;}</div>
+              <div>&nbsp;&nbsp;<span class="k">return</span> izq;</div>
+              <div>}</div>
+            </div>
+            <p class="note">
+              <strong>Precedencia dirigida por tabla:</strong> para asociatividad derecha (<span class="mono">^</span>) mantiene el mismo nivel (<span class="mono">2^(3^2)</span>); para izquierda avanza a <span class="mono">precedence + 1</span>.
+            </p>
+          </div>
+        </div>
+
+        <div class="card light" style="padding:10px 16px;">
+          <span style="font-size:12.8px;color:var(--graphite-soft);">
+            <strong class="mono" style="color:var(--operator);">Reglas de secuencia — Parser.ts (L293–L368):</strong>
+            para agregar o cambiar restricciones sintácticas (como <span class="mono">()</span>, <span class="mono">8 + * 2</span>, <span class="mono">5 3</span> o <span class="mono">5(3+2)</span>), las transiciones se ajustan directamente en <span class="mono">assertValidTokenSequence()</span>.
+          </span>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Analizador de Operaciones Aritméticas · FP34</span>
+        <span>08 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: PARSE TREE VS AST Y PRECEDENCIA -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">8 · Árbol Sintáctico Abstracto (AST) y Precedencia</div>
+        <h2>Menor Precedencia en la Raíz · Mayor Precedencia hacia las Hojas</h2>
+      </div>
+
+      <div class="body">
+        <div class="grid-57">
+          <div class="card light" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;">
+            <div style="font-size:12px;color:var(--mute);margin-bottom:4px;">AST de <span class="mono" style="color:var(--graphite);">(5 + 3) ^ 2 % 10</span></div>
+            <svg viewBox="0 0 320 226" width="100%" style="max-width:300px;">
+              <line x1="175" y1="34" x2="105" y2="94" stroke="#1e2321" stroke-opacity="0.35" stroke-width="1.5" />
+              <line x1="175" y1="34" x2="245" y2="94" stroke="#1e2321" stroke-opacity="0.35" stroke-width="1.5" />
+              <line x1="105" y1="94" x2="58" y2="154" stroke="#1e2321" stroke-opacity="0.35" stroke-width="1.5" />
+              <line x1="105" y1="94" x2="152" y2="154" stroke="#1e2321" stroke-opacity="0.35" stroke-width="1.5" />
+              <line x1="58" y1="154" x2="28" y2="202" stroke="#1e2321" stroke-opacity="0.35" stroke-width="1.5" />
+              <line x1="58" y1="154" x2="88" y2="202" stroke="#1e2321" stroke-opacity="0.35" stroke-width="1.5" />
+              <circle cx="175" cy="34" r="20" fill="#dbe7e3" stroke="#12a15f" stroke-width="2" />
+              <text x="175" y="40" text-anchor="middle" font-family="Rubik" font-size="16" font-weight="600" fill="#1e2321">%</text>
+              <text x="206" y="38" font-family="Rubik" font-size="10.5" fill="#12a15f" font-weight="500">Raíz (al final)</text>
+              <circle cx="105" cy="94" r="19" fill="#dbe7e3" stroke="#4e837e" stroke-width="1.5" />
+              <text x="105" y="100" text-anchor="middle" font-family="Rubik" font-size="16" font-weight="500" fill="#4e837e">^</text>
+              <circle cx="58" cy="154" r="19" fill="#dbe7e3" stroke="#4e837e" stroke-width="1.5" />
+              <text x="58" y="160" text-anchor="middle" font-family="Rubik" font-size="16" font-weight="500" fill="#4e837e">+</text>
+              <circle cx="245" cy="94" r="18" fill="#f4f1ea" stroke="#1e2321" stroke-width="1.3" />
+              <text x="245" y="99" text-anchor="middle" font-family="Rubik" font-size="14" fill="#1e2321">10</text>
+              <circle cx="152" cy="154" r="18" fill="#f4f1ea" stroke="#1e2321" stroke-width="1.3" />
+              <text x="152" y="159" text-anchor="middle" font-family="Rubik" font-size="14" fill="#1e2321">2</text>
+              <circle cx="28" cy="202" r="16" fill="#f4f1ea" stroke="#1e2321" stroke-width="1.3" />
+              <text x="28" y="207" text-anchor="middle" font-family="Rubik" font-size="13" fill="#1e2321">5</text>
+              <circle cx="88" cy="202" r="16" fill="#f4f1ea" stroke="#1e2321" stroke-width="1.3" />
+              <text x="88" y="207" text-anchor="middle" font-family="Rubik" font-size="13" fill="#1e2321">3</text>
+            </svg>
+            <span style="font-size:11.5px;color:var(--mute);text-align:center;">
+              Sin nodos de paréntesis: la agrupación vive en la jerarquía del AST.
+            </span>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="card">
+              <h3>Parse Tree vs. AST</h3>
+              <p style="font-size:13.2px;line-height:1.48;color:var(--graphite-soft);">
+                El árbol de análisis incluye todos los no terminales (<span class="mono">exp</span>, <span class="mono">term</span>) y paréntesis.
+                El <strong>AST</strong> conserva únicamente operadores (nodos internos, grado 2) y operandos (hojas, grado 0).
+              </p>
+            </div>
+            <table>
+              <thead>
+                <tr><th>Regla (Louden / Proyecto)</th><th>Expresión</th><th>Agrupación</th><th>Valor</th></tr>
+              </thead>
+              <tbody class="mono">
+                <tr><td style="font-family:Rubik;">Precedencia estándar</td><td>34 - 3 * 42</td><td>34 - (3 * 42)</td><td><strong>-92</strong></td></tr>
+                <tr><td style="font-family:Rubik;">Asoc. izquierda</td><td>34 - 3 - 42</td><td>(34 - 3) - 42</td><td><strong>-11</strong></td></tr>
+                <tr><td style="font-family:Rubik;">Paréntesis derecha</td><td>34 - (3 - 42)</td><td>34 - (3 - 42)</td><td><strong>73</strong></td></tr>
+                <tr><td style="font-family:Rubik;">Asoc. derecha (CP08)</td><td>2 ^ 3 ^ 2</td><td>2 ^ (3 ^ 2)</td><td><strong>512</strong></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Analizador de Operaciones Aritméticas · FP34</span>
+        <span>09 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 10: RECORRIDOS Y PILA LIFO -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">9 · Fase 3 — Recorridos Recursivos y Evaluación LIFO</div>
+        <h2>Posorden como Orden Lógico Directo para la Pila</h2>
+      </div>
+
+      <div class="body">
+        <div class="grid-3">
+          <div class="card light">
+            <h3>Preorden (Prefija)</h3>
+            <div style="font-size:11.5px;color:var(--mute);">Raíz · Izq · Der</div>
+            <div class="mono" style="margin-top:6px;font-size:13.5px;color:var(--graphite);">% ^ + 5 3 2 10</div>
+          </div>
+          <div class="card light">
+            <h3>Inorden (Infija)</h3>
+            <div style="font-size:11.5px;color:var(--mute);">Izq · Raíz · Der (agrupación mínima)</div>
+            <div class="mono" style="margin-top:6px;font-size:13.5px;color:var(--graphite);">(5 + 3) ^ 2 % 10</div>
+          </div>
+          <div class="card accent">
+            <h3>Posorden (Posfija · RPN)</h3>
+            <div style="font-size:11.5px;color:#0b7343;">Izq · Der · Raíz (entrada de pila)</div>
+            <div class="mono" style="margin-top:6px;font-size:13.5px;font-weight:600;color:var(--graphite);">5 3 + 2 ^ 10 %</div>
+          </div>
+        </div>
+
+        <div class="grid-57">
+          <div class="card">
+            <h3>Regla de Pila (<span class="mono">Stack.ts</span> · <span class="mono">evaluator.ts</span>)</h3>
+            <ul class="clean">
+              <li>Lista simplemente enlazada: <span class="mono">PUSH</span>, <span class="mono">POP</span>, <span class="mono">TOP/PEEK</span>, <span class="mono">IsEmpty()</span> en O(1).</li>
+              <li>Operando → <strong>PUSH(valor)</strong>.</li>
+              <li>Operador → <strong>1er POP = derecho</strong>, <strong>2do POP = izquierdo</strong> → <span class="mono">PUSH(izq op der)</span>.</li>
+              <li>Al terminar: <span class="mono">!IsEmpty()</span> y tamaño 1 → <strong>TOP() = 4</strong>.</li>
+            </ul>
+          </div>
+
+          <table>
+            <thead>
+              <tr><th>Paso</th><th>Nodo</th><th>Acción en Pila</th><th>Pila (base → TOP)</th></tr>
+            </thead>
+            <tbody class="mono" style="font-size:12px;">
+              <tr><td>1–2</td><td>5, 3</td><td>PUSH(5), PUSH(3)</td><td>[ 5, 3 ]</td></tr>
+              <tr><td>3</td><td>+</td><td>POP(3), POP(5) → 5+3=8 → PUSH(8)</td><td>[ 8 ]</td></tr>
+              <tr><td>4–5</td><td>2, ^</td><td>PUSH(2) → 8^2=64 → PUSH(64)</td><td>[ 64 ]</td></tr>
+              <tr><td>6–7</td><td>10, %</td><td>PUSH(10) → 64%10=4 → PUSH(4)</td><td><strong>[ 4 ] → TOP = 4</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Analizador de Operaciones Aritméticas · FP34</span>
+        <span>10 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 11: ERRORES Y ALCANCE SEMANTICO -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">10 · Análisis Semántico y Manejo de Errores</div>
+        <h2>Diferenciación de Fallos por Fase</h2>
+      </div>
+
+      <div class="body">
+        <table>
+          <thead>
+            <tr><th>Fase</th><th>Casos oficiales</th><th>Qué detecta</th><th>Comportamiento del sistema</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge err">1. Léxico</span></td>
+              <td class="mono">CP10: 5 @ 3</td>
+              <td>Símbolo fuera del alfabeto o número mal formado</td>
+              <td><strong>Detiene todo el flujo</strong> (RF04); muestra columna exacta</td>
+            </tr>
+            <tr>
+              <td><span class="badge err">2. Sintáctico</span></td>
+              <td class="mono">CP11: 8 + * 2<br />CP12: (5 + 3</td>
+              <td>Operadores consecutivos, paréntesis sin cerrar, <span class="mono">()</span>, multiplicación implícita</td>
+              <td>Conserva tokens léxicos; marca la regla infringida en el checklist</td>
+            </tr>
+            <tr>
+              <td><span class="badge op">3. Evaluación</span></td>
+              <td class="mono">CP13: 10 / 0<br />CP14: 10 % 0</td>
+              <td>División/módulo entre cero, pila insuficiente, desbordamiento</td>
+              <td>Construye el árbol; detiene la pila en el paso exacto sin colapsar</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="grid-2">
+          <div class="card light">
+            <h3>Alcance semántico (Louden)</h3>
+            <p style="font-size:13.2px;line-height:1.48;color:var(--graphite-soft);">
+              En compiladores completos se validan tipos (árboles anotados) y variables con la <strong>Tabla de Símbolos (Hash O(1) transversal)</strong>. Al operar constantes numéricas, aquí validamos la <strong>validez matemática en evaluación</strong>.
+            </p>
+          </div>
+          <div class="card">
+            <h3>Recuperación de errores</h3>
+            <p style="font-size:13.2px;line-height:1.48;color:var(--graphite-soft);">
+              En compiladores industriales el parser intenta recuperarse para seguir escaneando; en este analizador educativo se reporta la regla infringida y se detiene la construcción para evitar árboles inconsistentes.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Analizador de Operaciones Aritméticas · FP34</span>
+        <span>11 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 12: INTERFAZ Y PRUEBAS -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">11 · Interfaz Gráfica y Pruebas Automatizadas</div>
+        <h2>Dashboard Nórdico por Pestañas y 21 Pruebas en Verde</h2>
+      </div>
+
+      <div class="body">
+        <div class="grid-2">
+          <div class="card light">
+            <h3>Organización de pantalla (Grid 5 / 7)</h3>
+            <ul class="clean">
+              <li><strong>Izquierda (5 cols):</strong> Árbol Binario con <span class="mono">PanZoom</span> y resaltado cruzado al inspeccionar tokens.</li>
+              <li><strong>Pestaña Analizador:</strong> fichas interactivas + micro-inspector hover/clic, vista <span class="mono">Chips | Tabla</span>, escalera de precedencia y 4 reglas sintácticas.</li>
+              <li><strong>Pestaña Recorridos y Pila:</strong> ejecución animada de Pre/In/Posorden y Pila LIFO (<span class="mono">TOP</span>, <span class="mono">IsEmpty</span>).</li>
+              <li><strong>Bloques fijos abajo:</strong> Resultado, Modo Tutor paso a paso e Historial descargable <span class="mono">.txt</span>.</li>
+            </ul>
+          </div>
+
+          <div class="card accent" style="display:flex;flex-direction:column;justify-content:space-between;">
+            <div>
+              <h3>Cobertura verificada</h3>
+              <ul class="clean">
+                <li><strong>RF01 – RF15:</strong> 100% cumplidos.</li>
+                <li><strong>Casos de prueba analizador:</strong> <span class="mono">CP01–CP14</span> en botones rápidos y pruebas unitarias.</li>
+                <li><strong>Casos prueba borde:</strong> <span class="mono">B01–B05</span> (<span class="mono">""</span>, <span class="mono">()</span>, <span class="mono">5 +</span>, <span class="mono">5 3</span>, <span class="mono">5(3+2)</span>).</li>
+              </ul>
+            </div>
+            <div class="code-box" style="padding:11px 14px;font-size:12px;margin-top:10px;">
+              <div><span class="g">✓</span> src/core/__tests__/core.test.ts <span class="g">(21 tests)</span></div>
+              <div><span class="g">✓</span> tsc --noEmit &amp;&amp; vite build <span class="c">(0 errores)</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Analizador de Operaciones Aritméticas · FP34</span>
+        <span>12 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 13: DEMOSTRACION EN VIVO -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">12 · Validación Práctica</div>
+        <h2>Demostración en Vivo</h2>
+        <p class="subtitle">Recorrido directo en la aplicación y prueba de modificación en tiempo real.</p>
+      </div>
+
+      <div class="body">
+        <div class="grid-2">
+          <div class="card light">
+            <h3>1. Flujo completo · CP09</h3>
+            <p class="mono" style="font-size:15.5px;color:var(--brand);margin-bottom:5px;">(5 + 3) ^ 2 % 10 = 4</p>
+            <p style="font-size:13.2px;color:var(--graphite-soft);">Inspección de tokens, checklist sintáctico, AST binario, recorridos y evaluación paso a paso con pila.</p>
+          </div>
+          <div class="card light">
+            <h3>2. Asociatividad derecha · CP08</h3>
+            <p class="mono" style="font-size:15.5px;color:var(--operator);margin-bottom:5px;">2 ^ 3 ^ 2 = 512</p>
+            <p style="font-size:13.2px;color:var(--graphite-soft);">Comprobación de agrupación <span class="mono">2 ^ (3 ^ 2)</span> y ejemplos de Louden (<span class="mono">34 - 3 * 42</span>, <span class="mono">34 - 3 - 42</span>).</p>
+          </div>
+          <div class="card warn">
+            <h3 style="color:var(--terracotta);">3. Control de errores · CP10–CP14</h3>
+            <p class="mono" style="font-size:13.5px;color:var(--terracotta);margin-bottom:5px;">5 @ 3 · 8 + * 2 · (5 + 3 · 10 / 0 · 10 % 0</p>
+            <p style="font-size:13.2px;color:var(--graphite-soft);">Separación explícita entre error léxico, sintáctico y de evaluación con pila.</p>
+          </div>
+          <div class="card accent">
+            <h3>4. Modificación en tiempo real</h3>
+            <p class="mono" style="font-size:13.5px;color:#0b7343;margin-bottom:5px;">src/core/operators.ts · src/core/Parser.ts</p>
+            <p style="font-size:13.2px;color:var(--graphite-soft);">Ajuste en vivo de símbolo (<span class="mono">^ → **</span>), habilitación (<span class="mono">%</span>), precedencia, asociatividad o regla sintáctica.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Analizador de Operaciones Aritméticas · FP34</span>
+        <span>13 / 14</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 14: RESUMEN DE PROMPTS Y USO DE LA IA -->
+    <section class="slide">
+      <div>
+        <div class="eyebrow">13 · Transparencia Académica (<span class="mono">CHANGELOG_IA.md</span>)</div>
+        <h2>Uso de IA y Resumen de Prompts</h2>
+        <p class="subtitle">
+          La IA apoyó el diseño modular, la depuración y la documentación; cada módulo fue revisado, validado con 21 pruebas unitarias y comprendido para modificación en vivo.
+        </p>
+      </div>
+
+      <div class="body">
+        <table>
+          <thead>
+            <tr><th>Etapa</th><th>Herramienta</th><th>Resumen del prompt aplicado</th><th>Resultado verificado</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Parcial 2 (Base)</strong></td>
+              <td>Claude</td>
+              <td>Diseño de arquitectura modular (AST, recorridos recursivos, pila LIFO) y sistema visual nórdico sin <span class="mono">eval()</span>.</td>
+              <td>Núcleo inicial <span class="mono">src/core/</span>, Modo Tutor y evaluación en posorden.</td>
+            </tr>
+            <tr>
+              <td><strong>Parcial 3 · Núcleo</strong></td>
+              <td>Gemini (Antigravity)</td>
+              <td>Auditar rúbrica FP34 y ampliar el núcleo con <span class="mono">OPERATOR_TABLE</span>, tokens diferenciados, <span class="mono">^</span>, <span class="mono">%</span> y validaciones sintácticas.</td>
+              <td><span class="mono">operators.ts</span>, <span class="mono">Lexer.ts</span>, <span class="mono">Parser.ts</span>, <span class="mono">CP01–CP14</span> y suite Vitest.</td>
+            </tr>
+            <tr>
+              <td><strong>Parcial 3 · Interfaz</strong></td>
+              <td>Gemini (Antigravity)</td>
+              <td>Separar panel derecho en pestañas (<span class="mono">Analizador</span> / <span class="mono">Recorridos</span>), detallar léxico y sintáctico sin saturar y optimizar tokens.</td>
+              <td><span class="mono">analysisDiagnostics.ts</span>, micro-inspector hover/clic, vista <span class="mono">Chips | Tabla</span> y 21/21 tests.</td>
+            </tr>
+            <tr>
+              <td><strong>Documentación</strong></td>
+              <td>Gemini (Antigravity)</td>
+              <td>Integrar evidencia de pruebas, bitácora trazable de prompts y material alineado a Louden (Caps. 1 y 3).</td>
+              <td><span class="mono">CHANGELOG_IA.md</span>, guía de estudio y presentación final.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="card light" style="padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:16px;">
+          <span style="font-size:12.8px;color:var(--graphite-soft);">
+            <strong style="color:var(--graphite);">Metodología de control:</strong> planificación previa, cambios por lotes pequeños y verificación continua con <span class="mono">npm test</span> y <span class="mono">npm run build</span>.
+          </span>
+          <span class="badge brand">8 intervenciones en CHANGELOG_IA.md</span>
+        </div>
+      </div>
+
+      <div class="slide-foot">
+        <span>Karina Patricia Ibarra Morales · Global University · Licencia Educativa No Comercial</span>
+        <span>14 / 14</span>
+      </div>
+    </section>
+
+    <div class="progress" id="progressBar"></div>
+  </main>
+
+  <nav class="controls" aria-label="Controles de diapositivas">
+    <button type="button" id="prevBtn" title="Anterior (←)">‹ Anterior</button>
+    <span class="counter" id="counter">1 / 14</span>
+    <button type="button" id="nextBtn" title="Siguiente (→)">Siguiente ›</button>
+    <button type="button" id="fsBtn" title="Pantalla completa (F)">⛶</button>
+  </nav>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const counter = document.getElementById('counter');
+    const progressBar = document.getElementById('progressBar');
+    let current = 0;
+
+    function show(index) {
+      current = Math.max(0, Math.min(slides.length - 1, index));
+      slides.forEach((s, i) => s.classList.toggle('active', i === current));
+      counter.textContent = `${current + 1} / ${slides.length}`;
+      progressBar.style.width = `${((current + 1) / slides.length) * 100}%`;
+    }
+
+    document.getElementById('prevBtn').addEventListener('click', () => show(current - 1));
+    document.getElementById('nextBtn').addEventListener('click', () => show(current + 1));
+    document.getElementById('fsBtn').addEventListener('click', () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); show(current + 1); }
+      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(current - 1); }
+      else if (e.key === 'Home') show(0);
+      else if (e.key === 'End') show(slides.length - 1);
+      else if (e.key.toLowerCase() === 'f') document.getElementById('fsBtn').click();
+    });
+
+    show(0);
+  </script>
+</body>
+</html>
